@@ -2,6 +2,7 @@
 
 namespace App\Services\RateSheets;
 
+use App\Enums\BookingStatus;
 use App\Enums\PackageOffer;
 use App\Models\Destination;
 use App\Models\Hotel;
@@ -10,6 +11,7 @@ use App\Models\HotelRateSheetRoom;
 use App\Models\Package;
 use App\Models\RoomAllotment;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Pubblica un listino importato come Solo Land: attiva destinazione, hotel
@@ -71,6 +73,38 @@ class RateSheetPublisher
             $sheet->package()->update(['is_active' => false]);
             RoomAllotment::whereIn('hotel_rate_sheet_room_id', $sheet->rooms()->pluck('id'))->delete();
             $sheet->update(['published_at' => null]);
+        });
+    }
+
+    /**
+     * Elimina un listino importato: lo ritira dalla vendita, cancella quote e
+     * PDF salvato. Il pacchetto Solo Land passa a un altro listino dello
+     * stesso hotel (non pubblicato) oppure va nel cestino. Hotel, camere e
+     * pratiche esistenti restano. Rifiutato se ci sono opzioni attive.
+     */
+    public function delete(HotelRateSheet $sheet): void
+    {
+        DB::transaction(function () use ($sheet) {
+            Hotel::whereKey($sheet->hotel_id)->lockForUpdate()->firstOrFail();
+
+            $package = $sheet->package()->first();
+            $activeOptions = $package?->bookingItems()
+                ->whereHas('booking', fn ($query) => $query->where('status', BookingStatus::Option)->where('option_expires_at', '>', now()))
+                ->exists();
+            if ($activeOptions) {
+                throw new RateSheetImportException('Ci sono opzioni attive su questo listino: confermale o annullale prima di eliminarlo.');
+            }
+
+            $this->unpublish($sheet);
+
+            if ($package) {
+                $other = HotelRateSheet::where('hotel_id', $sheet->hotel_id)->whereKeyNot($sheet->id)->latest('imported_at')->first();
+                $other ? $package->update(['hotel_rate_sheet_id' => $other->id]) : $package->delete();
+            }
+
+            $path = $sheet->file_path;
+            $sheet->delete();
+            DB::afterCommit(fn () => Storage::disk('local')->delete($path));
         });
     }
 

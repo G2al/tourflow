@@ -9,6 +9,7 @@ use App\Mail\BookingMail;
 use App\Models\Booking;
 use App\Models\Hotel;
 use App\Models\HotelRateSheet;
+use App\Models\HotelRateSheetBand;
 use App\Models\Package;
 use App\Models\RoomAllotment;
 use App\Models\RoomType;
@@ -423,6 +424,39 @@ class SoloLandTest extends ApiTestCase
         $this->assertSame(['Cenone di Natale', 'Christmas Eve dinner'], [$supplement['label'], $supplement['labelEn']]);
         $this->assertStringContainsString('Xmas', $supplement['originalLabel']);
         $this->assertEquals(120, $supplement['total']);
+    }
+
+    public function test_admin_deletes_a_rate_sheet(): void
+    {
+        $this->actingAs(User::where('role', 'admin')->firstOrFail());
+        $package = $this->package();
+
+        // Con un'opzione attiva l'eliminazione è rifiutata.
+        $this->postJson('/api/v1/bookings', $this->booking('option', $this->cart('2027-01-10', '2027-01-17', 2)))->assertCreated();
+        Livewire::test(ListSoloLand::class)
+            ->callAction(TestAction::make('delete')->table($this->sheet))
+            ->assertNotified('Listino non eliminato');
+        $this->assertNotNull($this->sheet->fresh());
+
+        Booking::query()->update(['status' => BookingStatus::Cancelled]);
+        $path = $this->sheet->file_path;
+        $this->assertTrue(Storage::disk('local')->exists($path));
+
+        Livewire::test(ListSoloLand::class)
+            ->callAction(TestAction::make('delete')->table($this->sheet))
+            ->assertNotified('Listino eliminato');
+
+        $this->assertNull($this->sheet->fresh());
+        $this->assertSame([], $this->importedAllotments());
+        $this->assertSoftDeleted($package);
+        $this->assertFalse(Storage::disk('local')->exists($path));
+        $this->assertSame(0, HotelRateSheetBand::count());
+
+        // Lo stesso PDF si può reimportare e ripubblicare.
+        $result = app(RateSheetImporter::class)->importCreatingHotel(base_path('listino.pdf'), 'listino.pdf', User::where('role', 'admin')->first());
+        $this->assertFalse($result->duplicate);
+        app(RateSheetPublisher::class)->publish($result->sheet);
+        $this->assertTrue($result->sheet->package()->sole()->is_active);
     }
 
     private function package(): Package

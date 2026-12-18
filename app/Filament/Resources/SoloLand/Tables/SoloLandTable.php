@@ -145,6 +145,24 @@ class SoloLandTable
                             $publisher->unpublish($record);
                             Notification::make()->success()->title('Listino ritirato dalla vendita')->send();
                         }),
+                    Action::make('delete')
+                        ->label('Elimina listino')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading(fn (HotelRateSheet $record) => 'Eliminare il listino di '.$record->hotel?->name.'?')
+                        ->modalDescription('Il listino viene ritirato dalla vendita e cancellato con tutte le sue quote e il PDF. Hotel, destinazione, camere e pratiche già fatte restano. Potrai reimportare lo stesso PDF.')
+                        ->modalSubmitActionLabel('Elimina')
+                        ->action(function (HotelRateSheet $record, RateSheetPublisher $publisher): void {
+                            try {
+                                $publisher->delete($record);
+                            } catch (RateSheetImportException $e) {
+                                Notification::make()->danger()->title('Listino non eliminato')->body($e->getMessage())->persistent()->send();
+
+                                return;
+                            }
+                            Notification::make()->success()->title('Listino eliminato')->send();
+                        }),
                 ]),
             ]);
     }
