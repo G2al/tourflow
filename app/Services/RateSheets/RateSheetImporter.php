@@ -145,6 +145,7 @@ class RateSheetImporter
                 'max_occupancy' => $room['capacity'],
                 'supplement' => 0,
                 'is_active' => false,
+                'rate_sheet_only' => true,
                 'sort_order' => $sortOrder + (++$created),
             ]);
         }

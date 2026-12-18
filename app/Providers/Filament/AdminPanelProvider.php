@@ -32,8 +32,10 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::Sky,
             ])
             ->navigationGroups([
-                'Catalogo',
+                'Solo Land',
+                'Pacchetti e voli',
                 'Utenti',
+                'Configurazione',
             ])
             ->sidebarCollapsibleOnDesktop()
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')

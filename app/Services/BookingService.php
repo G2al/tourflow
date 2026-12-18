@@ -30,6 +30,7 @@ class BookingService
     public function __construct(
         private CartPricer $pricer,
         private BookingNotifier $notifier,
+        private Inventory $inventory,
     ) {}
 
     /**
@@ -251,6 +252,45 @@ class BookingService
         ]);
 
         $this->notifier->statusChanged($booking, $status);
+    }
+
+    /**
+     * Modifica dal pannello (stato, scadenza opzione, note). Se la pratica
+     * torna a impegnare disponibilità (es. scaduta → confermata, opzione
+     * prolungata) l'inventario è verificato sotto lock: niente overbooking.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function adminUpdate(Booking $booking, array $data): Booking
+    {
+        return DB::transaction(function () use ($booking, $data) {
+            $booking->loadMissing('items.rooms');
+            $wasHolding = Booking::whereKey($booking->id)->holdingInventory()->exists();
+            $booking->fill($data);
+
+            $willHold = $booking->status->holdsInventory()
+                && ($booking->status !== BookingStatus::Option || $booking->option_expires_at?->isFuture());
+
+            if ($willHold && ! $wasHolding) {
+                $rooms = $booking->items->flatMap->rooms;
+                RoomType::whereIn('id', $rooms->pluck('room_type_id')->unique())->lockForUpdate()->get();
+                Flight::whereIn('id', $booking->items->pluck('flight_id')->filter()->unique())->lockForUpdate()->get();
+
+                $problems = $this->inventory->problems(
+                    $rooms->map(fn ($room) => ['key' => "rooms.{$room->id}", 'room_type_id' => $room->room_type_id, 'check_in' => $room->check_in->toImmutable(), 'check_out' => $room->check_out->toImmutable()])->all(),
+                    $booking->items->filter(fn ($item) => $item->flight_id && $item->seats > 0)
+                        ->map(fn ($item) => ['key' => "items.{$item->id}.flight", 'flight_id' => $item->flight_id, 'seats' => $item->seats])->values()->all(),
+                    $booking->id,
+                );
+                if ($problems) {
+                    throw ValidationException::withMessages(['status' => 'Disponibilità insufficiente per riattivare la pratica: '.implode(' ', $problems)]);
+                }
+            }
+
+            $booking->save();
+
+            return $booking;
+        });
     }
 
     /**

@@ -23,7 +23,7 @@ class PackageResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedGlobeEuropeAfrica;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Catalogo';
+    protected static string|UnitEnum|null $navigationGroup = 'Pacchetti e voli';
 
     protected static ?int $navigationSort = 1;
 

@@ -4,8 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Enums\RateCellStatus;
 use App\Filament\Resources\Hotels\Pages\EditHotel;
-use App\Filament\Resources\Hotels\Pages\ListHotels;
-use App\Filament\Resources\Hotels\RelationManagers\RateSheetsRelationManager;
+use App\Filament\Resources\SoloLand\Pages\ListSoloLand;
 use App\Models\Destination;
 use App\Models\Hotel;
 use App\Models\HotelRateSheet;
@@ -218,29 +217,30 @@ class RateSheetImportTest extends AdminTestCase
         }
     }
 
-    public function test_admin_imports_from_the_hotel_page(): void
+    public function test_admin_imports_from_solo_land_into_an_existing_hotel(): void
     {
         $this->actingAs($this->admin());
         $hotel = $this->hotel();
 
-        Livewire::test(EditHotel::class, ['record' => $hotel->id])
+        Livewire::test(ListSoloLand::class)
             ->callAction('importRates', ['file' => UploadedFile::fake()->createWithContent('listino.pdf', file_get_contents($this->pdf))])
             ->assertHasNoActionErrors()
             ->assertNotified('Listino importato, non pubblicato');
 
         $this->assertSame(1, $hotel->rateSheets()->count());
 
-        Livewire::test(RateSheetsRelationManager::class, ['ownerRecord' => $hotel, 'pageClass' => EditHotel::class])
+        Livewire::test(ListSoloLand::class)
             ->assertCanSeeTableRecords($hotel->rateSheets)
             ->mountAction(TestAction::make('rates')->table($hotel->rateSheets()->first()))
             ->assertActionMounted(TestAction::make('rates')->table($hotel->rateSheets()->first()));
 
         $html = view('filament.hotels.rate-sheet', ['sheet' => $hotel->rateSheets()->first()->load('rooms.bands', 'rooms.roomType')])->render();
-        foreach (['Standard Room Lagoon - pool view', '66,00', 'FREE', 'N/A', 'Xmas', 'Free Cancelation', 'non pubblicato', '(inattiva)'] as $text) {
+        foreach (['Standard Room Lagoon - pool view', '66,00', 'Gratis', 'n.d.', 'Xmas', 'Free Cancelation', 'Non pubblicato', 'non attiva', 'punti da controllare', '1° bambino', 'Obbligatoria'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
 
         $this->get(EditHotel::getUrl(['record' => $hotel]))->assertOk();
+        $this->get(ListSoloLand::getUrl())->assertOk()->assertSee('Importa quote');
     }
 
     public function test_import_from_the_hotel_list_creates_destination_and_hotel_inactive(): void
@@ -248,7 +248,7 @@ class RateSheetImportTest extends AdminTestCase
         $this->actingAs($this->admin());
         $upload = fn () => UploadedFile::fake()->createWithContent('listino.pdf', file_get_contents($this->pdf));
 
-        Livewire::test(ListHotels::class)
+        Livewire::test(ListSoloLand::class)
             ->callAction('importRates', ['file' => $upload()])
             ->assertHasNoActionErrors()
             ->assertNotified('Listino importato, non pubblicato');
@@ -260,7 +260,7 @@ class RateSheetImportTest extends AdminTestCase
         $this->assertSame(5, $hotel->roomTypes()->count());
         $this->assertSame(60, $hotel->rateSheets()->sole()->bands()->count());
 
-        Livewire::test(ListHotels::class)
+        Livewire::test(ListSoloLand::class)
             ->callAction('importRates', ['file' => $upload()])
             ->assertNotified('Listino già importato');
         $this->assertSame(1, Hotel::where('name', 'like', '%Palacio%')->count());

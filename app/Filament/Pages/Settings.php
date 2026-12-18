@@ -14,6 +14,7 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use UnitEnum;
 
 /**
  * @property-read Schema $form
@@ -22,11 +23,13 @@ class Settings extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
 
+    protected static string|UnitEnum|null $navigationGroup = 'Configurazione';
+
     protected static ?string $navigationLabel = 'Impostazioni';
 
     protected static ?string $title = 'Impostazioni';
 
-    protected static ?int $navigationSort = 100;
+    protected static ?int $navigationSort = 3;
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];

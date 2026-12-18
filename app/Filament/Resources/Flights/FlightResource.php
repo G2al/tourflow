@@ -21,9 +21,9 @@ class FlightResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPaperAirplane;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Catalogo';
+    protected static string|UnitEnum|null $navigationGroup = 'Pacchetti e voli';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $modelLabel = 'volo';
 

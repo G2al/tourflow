@@ -15,6 +15,8 @@ class StoreBookingRequest extends CartRequest
     {
         return [
             ...parent::rules(),
+            'passengers.*.birth_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'passengers.*.age' => ['prohibited'],
             'action' => ['required', Rule::enum(BookingAction::class)],
             'contact' => ['required', 'array'],
             'contact.first_name' => ['required', 'string', 'max:100'],
@@ -24,6 +26,13 @@ class StoreBookingRequest extends CartRequest
             'terms_accepted' => [Rule::requiredIf(fn () => $this->input('action') !== BookingAction::Quote->value), 'accepted_if:action,option,confirm'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'agency_reference' => ['nullable', 'string', 'max:100'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'passengers.*.age.prohibited' => 'Per prenotare serve la data di nascita: l\'età basta solo per il preventivo del carrello.',
         ];
     }
 

@@ -1,9 +1,7 @@
 <?php
 
-namespace App\Filament\Resources\Hotels\Actions;
+namespace App\Filament\Resources\SoloLand\Actions;
 
-use App\Filament\Resources\Hotels\Pages\EditHotel;
-use App\Models\Hotel;
 use App\Services\RateSheets\RateSheetImporter;
 use App\Services\RateSheets\RateSheetImportException;
 use App\Services\RateSheets\RateSheetImportResult;
@@ -13,26 +11,21 @@ use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\HtmlString;
-use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
  * «Importa quote»: un PDF, un clic, esito con conteggi e anomalie.
- * Nella scheda hotel importa in quell'hotel; nell'elenco hotel trova o
- * crea (non attivi) hotel e destinazione del listino.
+ * Trova o crea (non attivi) destinazione, hotel e camere del listino.
  */
 class ImportRatesAction
 {
-    public static function make(bool $inHotel): Action
+    public static function make(): Action
     {
         return Action::make('importRates')
             ->label('Importa quote')
             ->icon(Heroicon::OutlinedArrowUpTray)
-            ->visible(fn (): bool => (bool) auth()->user()?->isAdmin())
             ->modalHeading('Importa quote da listino PDF')
-            ->modalDescription($inHotel
-                ? 'Il listino viene salvato nella scheda hotel. Allotment, pacchetti e prezzi di vendita non cambiano.'
-                : 'Se hotel o destinazione del listino non esistono vengono creati non attivi. Allotment, pacchetti e prezzi di vendita non cambiano.')
+            ->modalDescription('Destinazione, hotel e camere del listino vengono trovati o creati (non attivi). Niente va in vendita finché non pubblichi.')
             ->modalSubmitActionLabel('Importa')
             ->schema([
                 FileUpload::make('file')
@@ -42,14 +35,12 @@ class ImportRatesAction
                     ->storeFiles(false)
                     ->required(),
             ])
-            ->action(function (array $data, ?Hotel $record, RateSheetImporter $importer, Component $livewire) use ($inHotel): void {
+            ->action(function (array $data, RateSheetImporter $importer): void {
                 /** @var TemporaryUploadedFile $file */
                 $file = Arr::first(Arr::wrap($data['file']));
 
                 try {
-                    $result = $inHotel
-                        ? $importer->import($record, $file->getRealPath(), $file->getClientOriginalName(), auth()->user())
-                        : $importer->importCreatingHotel($file->getRealPath(), $file->getClientOriginalName(), auth()->user());
+                    $result = $importer->importCreatingHotel($file->getRealPath(), $file->getClientOriginalName(), auth()->user());
                 } catch (RateSheetImportException $e) {
                     Notification::make()->danger()->title('Import non eseguito')->body($e->getMessage())->persistent()->send();
 
@@ -59,8 +50,6 @@ class ImportRatesAction
                 }
 
                 static::notify($result);
-
-                $livewire->redirect(EditHotel::getUrl(['record' => $result->sheet->hotel_id]));
             });
     }
 
@@ -83,11 +72,11 @@ class ImportRatesAction
             ->body(new HtmlString(collect([
                 $result->createdDestination ? 'Destinazione «'.$sheet->hotel->destination->name.'» creata (non attiva)'
                     .($sheet->hotel->destination->country ? ', paese '.$sheet->hotel->destination->country.'.' : ': paese non riconosciuto, completalo nella destinazione.') : null,
-                $result->createdHotel ? 'Hotel creato (non attivo).' : null,
+                $result->createdHotel ? 'Hotel «'.$sheet->hotel->name.'» creato (non attivo).' : 'Hotel «'.$sheet->hotel->name.'» già presente: listino aggiunto.',
                 $sheet->rooms()->count().' camere, '.$result->bands.' fasce tariffarie.',
-                $result->createdRoomTypes.' tipologie create (inattive).',
-                count($anomalies).' anomalie'.($anomalies ? ':' : '.'),
-                ...$anomalies,
+                $result->createdRoomTypes ? $result->createdRoomTypes.' tipologie create (inattive).' : null,
+                count($anomalies) ? count($anomalies).' anomalie da controllare in «Quote».' : 'Nessuna anomalia.',
+                'Controlla le quote e poi clicca «Pubblica».',
             ])->filter()->map(fn (string $line) => e($line))->implode('<br>')))
             ->persistent()
             ->send();

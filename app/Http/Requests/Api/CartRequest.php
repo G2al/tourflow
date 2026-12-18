@@ -22,7 +22,9 @@ class CartRequest extends FormRequest
     {
         return [
             'passengers' => ['required', 'array', 'min:1', 'max:'.self::MAX_PASSENGERS],
-            'passengers.*.birth_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            // Nel preventivo basta l'età al check-in; la data di nascita serve per prenotare.
+            'passengers.*.birth_date' => ['required_without:passengers.*.age', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'passengers.*.age' => ['nullable', 'integer', 'min:0', 'max:120'],
             'passengers.*.first_name' => ['nullable', 'string', 'max:100'],
             'passengers.*.last_name' => ['nullable', 'string', 'max:100'],
             'passengers.*.gender' => ['nullable', Rule::enum(Gender::class)],
@@ -43,6 +45,8 @@ class CartRequest extends FormRequest
             'items.*.rooms.*.room_type_id' => ['required', 'integer'],
             'items.*.rooms.*.passengers' => ['required', 'array', 'min:1', 'max:4'],
             'items.*.rooms.*.passengers.*' => ['integer', 'min:0'],
+            'items.*.optional_supplements' => ['nullable', 'array', 'max:10'],
+            'items.*.optional_supplements.*' => ['date_format:Y-m-d'],
             'items.*.passengers' => ['nullable', 'array', 'min:1'],
             'items.*.passengers.*' => ['integer', 'min:0'],
 
@@ -57,6 +61,7 @@ class CartRequest extends FormRequest
         return [
             'passengers' => 'passeggeri',
             'passengers.*.birth_date' => 'data di nascita',
+            'passengers.*.age' => 'età',
             'passengers.*.first_name' => 'nome',
             'passengers.*.last_name' => 'cognome',
             'passengers.*.gender' => 'sesso',

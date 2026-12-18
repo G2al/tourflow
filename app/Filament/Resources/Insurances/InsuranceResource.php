@@ -21,9 +21,9 @@ class InsuranceResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Catalogo';
+    protected static string|UnitEnum|null $navigationGroup = 'Configurazione';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $modelLabel = 'assicurazione';
 

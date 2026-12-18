@@ -6,11 +6,13 @@ use App\Enums\AgeCategory;
 use App\Enums\BookingMode;
 use App\Models\Agency;
 use App\Models\Flight;
+use App\Models\HotelRateSheet;
 use App\Models\Insurance;
 use App\Models\Package;
 use App\Models\PackagePeriod;
 use App\Models\RoomType;
 use App\Models\Setting;
+use App\Services\RateSheets\RateSheetPricer;
 use App\Support\AgePolicy;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
@@ -38,7 +40,10 @@ class CartPricer
 
     public const MAX_ROOM_OCCUPANCY = 4;
 
-    public function __construct(private Inventory $inventory) {}
+    public function __construct(
+        private Inventory $inventory,
+        private RateSheetPricer $rateSheets,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $cart  dati validati (passengers, items, insurance_ids, price_lock)
@@ -50,6 +55,7 @@ class CartPricer
         $items = [];
         $roomRequests = [];
         $seatRequests = [];
+        $onRequest = [];
         $used = [];
 
         foreach (array_values($cart['items']) as $index => $itemData) {
@@ -57,6 +63,7 @@ class CartPricer
             $items[] = $item['result'];
             $roomRequests = [...$roomRequests, ...$item['rooms']];
             $seatRequests = [...$seatRequests, ...$item['seats']];
+            $onRequest = [...$onRequest, ...($item['on_request'] ?? [])];
             $used = [...$used, ...$item['result']['passengers']];
         }
 
@@ -71,10 +78,10 @@ class CartPricer
         $firstDate = CarbonImmutable::parse(collect($items)->min('start_date'));
         $summary = [];
         foreach ($passengers as $position => $passenger) {
-            $age = AgePolicy::ageAt($passenger['birth_date'], $firstDate);
+            $age = $this->ageAt($passenger, $firstDate);
             $summary[] = [
                 'position' => $position,
-                'birth_date' => $passenger['birth_date']->toDateString(),
+                'birth_date' => $passenger['birth_date']?->toDateString(),
                 'age' => $age,
                 'age_category' => AgePolicy::categoryFor($age)->value,
             ];
@@ -96,10 +103,24 @@ class CartPricer
         $depositPercent = Setting::float('deposit_percent');
 
         $problems = $this->inventory->problems($roomRequests, $seatRequests, $excludeBookingId);
+        $inItem = fn (array $list, array $item) => collect($list)->keys()->contains(fn (string $key) => str_starts_with($key, "items.{$item['index']}."));
         foreach ($items as &$item) {
-            $item['available'] = collect($problems)->keys()->every(fn (string $key) => ! str_starts_with($key, "items.{$item['index']}."));
+            $item['available'] = ! $inItem($problems, $item) && ! $inItem($onRequest, $item);
+            $item['status'] = match (true) {
+                $inItem($problems, $item) => RateSheetPricer::UNAVAILABLE,
+                $inItem($onRequest, $item) => RateSheetPricer::ON_REQUEST,
+                default => RateSheetPricer::AVAILABLE,
+            };
         }
         unset($item);
+
+        // Su richiesta (release superato, tariffe da confermare): si può
+        // chiedere un preventivo ma non bloccare disponibilità.
+        $status = match (true) {
+            $problems !== [] => RateSheetPricer::UNAVAILABLE,
+            $onRequest !== [] => RateSheetPricer::ON_REQUEST,
+            default => RateSheetPricer::AVAILABLE,
+        };
 
         return [
             'currency' => 'EUR',
@@ -118,34 +139,48 @@ class CartPricer
                 'deposit_percent' => $depositPercent,
                 'deposit_amount' => round($amountDue * $depositPercent / 100, 2),
             ],
-            'available' => $problems === [],
-            'availability_problems' => $problems,
+            'available' => $status === RateSheetPricer::AVAILABLE,
+            'status' => $status,
+            'availability_problems' => [...$problems, ...array_diff_key($onRequest, $problems)],
         ];
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $data
-     * @return array<int, array{birth_date: CarbonImmutable}>
+     * @return array<int, array{birth_date: ?CarbonImmutable, age: ?int}>
      */
     private function passengers(array $data): array
     {
         $passengers = [];
         foreach (array_values($data) as $position => $passenger) {
-            $passengers[$position] = ['birth_date' => CarbonImmutable::parse($passenger['birth_date'])->startOfDay()];
+            $passengers[$position] = empty($passenger['birth_date'])
+                ? ['birth_date' => null, 'age' => (int) $passenger['age']]
+                : ['birth_date' => CarbonImmutable::parse($passenger['birth_date'])->startOfDay(), 'age' => null];
         }
 
         return $passengers;
     }
 
     /**
+     * Età alla data del servizio: dalla data di nascita oppure, nei soli
+     * preventivi, dall'età dichiarata (riferita al primo servizio).
+     *
+     * @param  array{birth_date: ?CarbonImmutable, age: ?int}  $passenger
+     */
+    private function ageAt(array $passenger, CarbonImmutable $date): int
+    {
+        return $passenger['birth_date'] ? AgePolicy::ageAt($passenger['birth_date'], $date) : $passenger['age'];
+    }
+
+    /**
      * @param  array<string, mixed>  $data
-     * @param  array<int, array{birth_date: CarbonImmutable}>  $passengers
+     * @param  array<int, array{birth_date: ?CarbonImmutable, age: ?int}>  $passengers
      * @return array{result: array<string, mixed>, rooms: array<int, mixed>, seats: array<int, mixed>}
      */
     private function priceItem(int $index, array $data, array $passengers): array
     {
         $key = "items.{$index}";
-        $package = Package::with(['periods', 'hotel.roomTypes', 'destination'])->find($data['package_id']);
+        $package = Package::with(['periods', 'hotel.roomTypes', 'destination', 'rateSheet.rooms.bands', 'rateSheet.rooms.roomType'])->find($data['package_id']);
 
         if (! $package || ! $package->is_active || $package->valid_to->lt(today())) {
             throw ValidationException::withMessages(["{$key}.package_id" => 'Il pacchetto selezionato non è disponibile.']);
@@ -167,7 +202,7 @@ class CartPricer
      * Solo soggiorno o volo + hotel.
      *
      * @param  array<string, mixed>  $data
-     * @param  array<int, array{birth_date: CarbonImmutable}>  $passengers
+     * @param  array<int, array{birth_date: ?CarbonImmutable, age: ?int}>  $passengers
      * @return array{result: array<string, mixed>, rooms: array<int, mixed>, seats: array<int, mixed>}
      */
     private function priceStay(int $index, Package $package, BookingMode $mode, array $data, array $passengers): array
@@ -202,8 +237,13 @@ class CartPricer
             throw ValidationException::withMessages(["{$key}.check_out" => 'Soggiorno minimo: '.max(1, $package->min_nights).' notti.']);
         }
 
+        $sheet = $package->rateSheet;
+        if ($sheet && ($problem = $this->rateSheets->commercialProblem($sheet, $checkIn, $checkOut))) {
+            throw ValidationException::withMessages(["{$key}.check_in" => $problem]);
+        }
+
         $periods = [];
-        foreach (CarbonPeriod::create($checkIn, '1 day', $checkOut)->excludeEndDate() as $night) {
+        foreach ($sheet ? [] : CarbonPeriod::create($checkIn, '1 day', $checkOut)->excludeEndDate() as $night) {
             $periods[] = $package->periodFor($night) ?? throw ValidationException::withMessages([
                 "{$key}.check_in" => "Nessuna tariffa disponibile per la notte del {$night->format('d/m/Y')}.",
             ]);
@@ -216,15 +256,29 @@ class CartPricer
 
         $roomResults = [];
         $roomRequests = [];
+        $onRequest = [];
         $itemPassengers = [];
+        $saleRoomTypes = $package->saleRoomTypes();
 
         foreach ($rooms as $roomIndex => $room) {
             $roomKey = "{$key}.rooms.{$roomIndex}";
             /** @var RoomType|null $roomType */
-            $roomType = $package->hotel->roomTypes->where('is_active', true)->firstWhere('id', $room['room_type_id'] ?? 0)
+            $roomType = $saleRoomTypes->firstWhere('id', $room['room_type_id'] ?? 0)
                 ?? throw ValidationException::withMessages(["{$roomKey}.room_type_id" => 'Tipologia di camera non disponibile.']);
 
             $occupants = $this->occupants($roomKey, $room['passengers'] ?? [], $passengers, $checkIn, $itemPassengers);
+
+            if ($sheet) {
+                $roomResult = $this->rateSheetRoom($roomKey, $roomIndex, $sheet, $roomType, $occupants, $passengers, $checkIn, $checkOut, $data['optional_supplements'] ?? []);
+                if ($roomResult['status'] === RateSheetPricer::ON_REQUEST) {
+                    $onRequest[$roomKey] = implode(' ', $roomResult['reasons']);
+                }
+                $roomResults[] = $roomResult;
+                $roomRequests[] = ['key' => $roomKey, 'room_type_id' => $roomType->id, 'check_in' => $checkIn, 'check_out' => $checkOut];
+                $itemPassengers = [...$itemPassengers, ...array_keys($occupants)];
+
+                continue;
+            }
 
             if (count($occupants) > min($roomType->max_occupancy, self::MAX_ROOM_OCCUPANCY)) {
                 throw ValidationException::withMessages(["{$roomKey}.passengers" => "La camera \"{$roomType->name}\" ospita al massimo ".min($roomType->max_occupancy, self::MAX_ROOM_OCCUPANCY).' persone.']);
@@ -289,6 +343,7 @@ class CartPricer
                     'return_date' => $flight->return_date->toDateString(),
                     'seats' => $seats[0]['seats'],
                 ] : null,
+                'rate_sheet_id' => $sheet?->id,
                 'rooms' => array_map(fn (array $room) => array_diff_key($room, ['categories' => true]), $roomResults),
                 'passengers' => $itemPassengers,
                 'lines' => $lines,
@@ -296,6 +351,38 @@ class CartPricer
             ],
             'rooms' => $roomRequests,
             'seats' => $seats,
+            'on_request' => $onRequest,
+        ];
+    }
+
+    /**
+     * Camera di un pacchetto con tariffe da listino hotel: età al check-in,
+     * prezzo e stato da RateSheetPricer. Occupazioni non previste dal
+     * listino non sono vendibili.
+     *
+     * @param  array<int, AgeCategory>  $occupants
+     * @param  array<int, array{birth_date: ?CarbonImmutable, age: ?int}>  $passengers
+     * @param  list<string>  $optional
+     * @return array<string, mixed>
+     */
+    private function rateSheetRoom(string $roomKey, int $roomIndex, HotelRateSheet $sheet, RoomType $roomType, array $occupants, array $passengers, CarbonImmutable $checkIn, CarbonImmutable $checkOut, array $optional): array
+    {
+        $sheetRoom = $sheet->rooms->firstWhere('room_type_id', $roomType->id);
+        $ages = [];
+        foreach (array_keys($occupants) as $position) {
+            $ages[$position] = $this->ageAt($passengers[$position], $checkIn);
+        }
+
+        $result = $this->rateSheets->priceRoom($sheetRoom, $checkIn, $checkOut, $ages, $optional);
+        if ($result['status'] === RateSheetPricer::UNAVAILABLE) {
+            throw ValidationException::withMessages(["{$roomKey}.passengers" => "{$result['room_type']}: ".implode(' ', $result['reasons'])]);
+        }
+
+        return [
+            ...$result,
+            'index' => $roomIndex,
+            'passengers' => array_keys($occupants),
+            'categories' => $occupants,
         ];
     }
 
@@ -364,7 +451,7 @@ class CartPricer
      * Escursione (a persona) o transfer (a servizio) in una data.
      *
      * @param  array<string, mixed>  $data
-     * @param  array<int, array{birth_date: CarbonImmutable}>  $passengers
+     * @param  array<int, array{birth_date: ?CarbonImmutable, age: ?int}>  $passengers
      * @return array{result: array<string, mixed>, rooms: array<int, mixed>, seats: array<int, mixed>}
      */
     private function priceService(int $index, Package $package, BookingMode $mode, array $data, array $passengers): array
@@ -430,7 +517,7 @@ class CartPricer
      * stare due volte nello stesso prodotto.
      *
      * @param  array<int, mixed>  $positions
-     * @param  array<int, array{birth_date: CarbonImmutable}>  $passengers
+     * @param  array<int, array{birth_date: ?CarbonImmutable, age: ?int}>  $passengers
      * @param  array<int, int>  $alreadyUsed
      * @return array<int, AgeCategory>
      */
@@ -451,7 +538,7 @@ class CartPricer
                 throw ValidationException::withMessages(["{$key}.passengers" => "Il passeggero {$position} è assegnato due volte."]);
             }
 
-            $occupants[$position] = AgePolicy::categoryFor(AgePolicy::ageAt($passengers[$position]['birth_date'], $date));
+            $occupants[$position] = AgePolicy::categoryFor($this->ageAt($passengers[$position], $date));
         }
 
         if (! in_array(AgeCategory::Adult, $occupants, true)) {

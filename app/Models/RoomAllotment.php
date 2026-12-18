@@ -12,6 +12,7 @@ class RoomAllotment extends Model
 {
     protected $fillable = [
         'room_type_id',
+        'hotel_rate_sheet_room_id',
         'start_date',
         'end_date',
         'rooms',

@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Hotels\Pages;
 
-use App\Filament\Resources\Hotels\Actions\ImportRatesAction;
 use App\Filament\Resources\Hotels\HotelResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -14,7 +13,6 @@ class ListHotels extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            ImportRatesAction::make(inHotel: false),
             CreateAction::make(),
         ];
     }

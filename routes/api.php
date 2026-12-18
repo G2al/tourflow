@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\InsuranceController;
 use App\Http\Controllers\Api\LegalPageController;
 use App\Http\Controllers\Api\PackageController;
 use App\Http\Controllers\Api\SettingController;
+use App\Http\Controllers\Api\StaySearchController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     // Autenticazione agenzie
     Route::prefix('auth')->group(function () {
-        Route::middleware('throttle:10,1')->group(function () {
+        Route::middleware('throttle:auth')->group(function () {
             Route::post('register', [AuthController::class, 'register']);
             Route::post('login', [AuthController::class, 'login']);
         });
@@ -43,16 +44,19 @@ Route::prefix('v1')->group(function () {
     Route::get('packages/{package:slug}', [PackageController::class, 'show']);
 
     // Carrello e pratiche
-    Route::post('cart/quote', [CartController::class, 'quote'])->middleware('throttle:120,1');
-    Route::post('bookings', [BookingController::class, 'store'])->middleware('throttle:10,1');
+    Route::get('stays/search', StaySearchController::class)->middleware('throttle:search');
+    Route::get('stays/rules', [StaySearchController::class, 'rules'])->middleware('throttle:search');
+
+    Route::post('cart/quote', [CartController::class, 'quote'])->middleware('throttle:cart');
+    Route::post('bookings', [BookingController::class, 'store'])->middleware('throttle:bookings');
 
     Route::get('bookings', [BookingController::class, 'index'])->middleware('auth:sanctum');
 
     Route::prefix('bookings/{booking:code}')->group(function () {
         Route::get('/', [BookingController::class, 'show']);
-        Route::post('option', [BookingController::class, 'option'])->middleware('throttle:10,1');
-        Route::post('confirm', [BookingController::class, 'confirm'])->middleware('throttle:10,1');
-        Route::post('cancel', [BookingController::class, 'cancel'])->middleware('throttle:10,1');
+        Route::post('option', [BookingController::class, 'option'])->middleware('throttle:bookings');
+        Route::post('confirm', [BookingController::class, 'confirm'])->middleware('throttle:bookings');
+        Route::post('cancel', [BookingController::class, 'cancel'])->middleware('throttle:bookings');
         Route::get('quote.pdf', [BookingController::class, 'quotePdf'])->name('api.bookings.quote-pdf');
         Route::get('proforma', [BookingController::class, 'proforma'])->middleware('signed')->name('api.bookings.proforma');
     });

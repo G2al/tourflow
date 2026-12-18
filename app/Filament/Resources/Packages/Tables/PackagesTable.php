@@ -27,7 +27,8 @@ class PackagesTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['periods', 'bookableFlights']))
+            // I pacchetti Solo Land sono contenitori creati dalla pubblicazione: si gestiscono da «Solo Land».
+            ->modifyQueryUsing(fn (Builder $query) => $query->whereNull('hotel_rate_sheet_id')->with(['periods', 'bookableFlights']))
             ->defaultSort('created_at', 'desc')
             ->columns([
                 ImageColumn::make('cover_image')

@@ -6,6 +6,7 @@ use App\Enums\BookingMode;
 use App\Enums\PackageOffer;
 use App\Enums\PackageType;
 use App\Enums\PriceUnit;
+use App\Enums\RateCellStatus;
 use App\Models\Concerns\HasUniqueSlug;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
@@ -83,6 +84,7 @@ class Package extends Model
     protected $fillable = [
         'destination_id',
         'hotel_id',
+        'hotel_rate_sheet_id',
         'offer',
         'type',
         'price_unit',
@@ -150,6 +152,32 @@ class Package extends Model
     public function hotel(): BelongsTo
     {
         return $this->belongsTo(Hotel::class);
+    }
+
+    /** Listino hotel da cui il pacchetto prende tariffe e regole (null = tariffe manuali). */
+    public function rateSheet(): BelongsTo
+    {
+        return $this->belongsTo(HotelRateSheet::class, 'hotel_rate_sheet_id');
+    }
+
+    public function usesRateSheet(): bool
+    {
+        return $this->hotel_rate_sheet_id !== null;
+    }
+
+    /**
+     * Tipologie vendibili: per un listino solo le sue camere, per i
+     * pacchetti manuali le camere attive non riservate ai listini.
+     *
+     * @return Collection<int, RoomType>
+     */
+    public function saleRoomTypes(): Collection
+    {
+        $types = $this->hotel?->roomTypes->where('is_active', true) ?? collect();
+
+        return $this->usesRateSheet()
+            ? $types->whereIn('id', $this->rateSheet?->rooms->pluck('room_type_id') ?? [])->values()
+            : $types->where('rate_sheet_only', false)->values();
     }
 
     public function periods(): HasMany
@@ -274,6 +302,15 @@ class Package extends Model
      */
     public function lowestBasePrice(): ?float
     {
+        if ($this->usesRateSheet()) {
+            // Quota DBL a persona a notte più bassa tra le fasce future del listino.
+            $price = $this->rateSheet?->bands
+                ->filter(fn (HotelRateSheetBand $band) => $band->stay_to->gte(today()) && $band->dbl_status === RateCellStatus::Price)
+                ->min('dbl_amount');
+
+            return $price === null ? null : (float) $price;
+        }
+
         $price = $this->upcomingPeriods()->min('adult_price');
 
         return $price === null ? null : (float) $price;

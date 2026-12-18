@@ -133,6 +133,21 @@ class Booking extends Model
                 ->orWhere('option_expires_at', '>', now()));
     }
 
+    /**
+     * Motivi per cui camere della pratica erano su richiesta al momento del
+     * calcolo (release superato, tariffe da confermare).
+     *
+     * @return list<string>
+     */
+    public function onRequestReasons(): array
+    {
+        return collect($this->price_breakdown['items'] ?? [])
+            ->flatMap(fn (array $item) => $item['rooms'] ?? [])
+            ->filter(fn (array $room) => ($room['status'] ?? null) === 'on_request')
+            ->flatMap(fn (array $room) => $room['reasons'] ?? [])
+            ->unique()->values()->all();
+    }
+
     public function isAgencyBooking(): bool
     {
         return $this->agency_id !== null;

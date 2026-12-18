@@ -2,8 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Models\HotelRateSheetRoom;
 use App\Models\Package;
+use App\Services\RateSheets\RateSheetPricer;
 use App\Support\AgePolicy;
+use App\Support\CamelKeys;
 use App\Support\Media;
 use Illuminate\Http\Request;
 
@@ -20,7 +23,9 @@ class PackageResource extends PackageCardResource
         return [
             ...parent::toArray($request),
             'gallery' => Media::urls($this->gallery),
-            'hotel' => $this->hotel ? new HotelResource($this->hotel) : null,
+            'hotel' => $this->hotel ? new HotelResource($this->hotel->setRelation('roomTypes', $this->saleRoomTypes())) : null,
+            'pricing' => $this->usesRateSheet() ? 'rate_sheet' : 'periods',
+            'rateSheet' => $this->usesRateSheet() ? $this->rateSheetInfo() : null,
             'flights' => $this->flight_hotel_enabled ? FlightResource::collection($this->bookableFlights) : [],
             'transfer' => [
                 'included' => $this->transfer_included,
@@ -32,5 +37,27 @@ class PackageResource extends PackageCardResource
             'notes' => $this->notes,
             'periods' => PackagePeriodResource::collection($this->upcomingPeriods()),
         ];
+    }
+
+    /**
+     * Solo Land: regole d'età del listino e combinazioni di ospiti ammesse
+     * per ogni tipologia (A = adulto per il listino, C = bambino).
+     *
+     * @return array<string, mixed>
+     */
+    private function rateSheetInfo(): array
+    {
+        $pricer = app(RateSheetPricer::class);
+
+        return CamelKeys::convert([
+            'rules' => $pricer->publicRules($this->rateSheet),
+            'room_types' => $this->rateSheet->rooms
+                ->filter(fn (HotelRateSheetRoom $room) => $room->roomType?->is_active)
+                ->map(fn (HotelRateSheetRoom $room) => [
+                    'room_type_id' => $room->room_type_id,
+                    'occupancies' => $pricer->occupancySummary($room)['codes'],
+                    'occupancy_text' => $pricer->occupancySummary($room)['text'],
+                ])->values()->all(),
+        ]);
     }
 }

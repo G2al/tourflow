@@ -83,6 +83,7 @@ class BookingMail extends Mailable
             $who = $this->booking->agency?->company_name ?? $this->booking->contactFullName();
 
             return match ($this->event) {
+                'quote_on_request' => "Richiesta su disponibilità {$code} - {$who}",
                 'option' => "Nuova opzione {$code} - {$who}",
                 'confirmed' => "Nuova conferma {$code} - {$who}",
                 'proforma_viewed' => "Proforma aperta {$code} - {$who}",
@@ -111,6 +112,7 @@ class BookingMail extends Mailable
 
         if ($this->audience === self::OPERATOR) {
             return match ($this->event) {
+                'quote_on_request' => 'Nuovo preventivo con camere su richiesta: verifica con l\'hotel e ricontatta il cliente. Motivi: '.implode(' ', $booking->onRequestReasons()),
                 'option' => "È stata messa in opzione una nuova pratica (scadenza {$expires}). La disponibilità è bloccata fino alla scadenza.",
                 'confirmed' => $agency
                     ? "L'agenzia {$booking->agency->company_name} ha confermato la pratica. La proforma è stata generata e il link è stato inviato all'agenzia."
@@ -123,7 +125,8 @@ class BookingMail extends Mailable
         return match ($this->event) {
             'quote' => 'Ecco il preventivo richiesto, in allegato in PDF. Il preventivo non blocca la disponibilità'
                 .($booking->price_lock ? ', ma il prezzo è garantito grazie all\'opzione "Blocca prezzo".' : ': prezzi e disponibilità saranno verificati alla conferma.')
-                .($booking->quote_valid_until ? " È valido fino al {$booking->quote_valid_until->format('d/m/Y')}." : ''),
+                .($booking->quote_valid_until ? " È valido fino al {$booking->quote_valid_until->format('d/m/Y')}." : '')
+                .($booking->onRequestReasons() ? ' Alcune camere sono disponibili su richiesta: ti ricontatteremo dopo la verifica con l\'hotel.' : ''),
             'option' => "La disponibilità è bloccata per te fino al {$expires}. Entro questa data puoi confermare la prenotazione; dopo l'opzione scade automaticamente.",
             'option_reminder' => "La tua opzione scade il {$expires}. Se vuoi mantenere la disponibilità, conferma la prenotazione prima della scadenza.",
             'option_expired' => "L'opzione è scaduta e la disponibilità è stata liberata. Se sei ancora interessato puoi creare una nuova richiesta dal sito.",

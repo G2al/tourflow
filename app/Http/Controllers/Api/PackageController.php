@@ -60,6 +60,7 @@ class PackageController extends Controller
                 'destination',
                 'periods' => fn ($query) => $query->whereDate('end_date', '>=', today()),
                 'bookableFlights',
+                'rateSheet.bands',
             ])
             ->when($request->filled('destination'), fn (Builder $query) => $query->whereHas(
                 'destination', fn ($q) => $q->where('slug', $request->input('destination'))->orWhere('name', $request->input('destination'))
@@ -120,7 +121,7 @@ class PackageController extends Controller
      */
     public function filters(): JsonResponse
     {
-        $packages = Package::published()->with(['destination', 'periods', 'bookableFlights'])->get();
+        $packages = Package::published()->with(['destination', 'periods', 'bookableFlights', 'rateSheet.bands'])->get();
 
         $sorted = fn ($values) => $values->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
         $prices = $packages->map(fn (Package $package) => $package->startingPrice())->filter();
@@ -146,6 +147,6 @@ class PackageController extends Controller
     {
         abort_unless($package->is_active, 404);
 
-        return new PackageResource($package->load(['destination', 'hotel.roomTypes', 'periods', 'bookableFlights']));
+        return new PackageResource($package->load(['destination', 'hotel.roomTypes', 'periods', 'bookableFlights', 'rateSheet.rooms.roomType']));
     }
 }

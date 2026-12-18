@@ -20,6 +20,7 @@ class RoomType extends Model
         'max_occupancy',
         'supplement',
         'is_active',
+        'rate_sheet_only',
         'sort_order',
     ];
 
@@ -28,6 +29,7 @@ class RoomType extends Model
         return [
             'supplement' => 'decimal:2',
             'is_active' => 'boolean',
+            'rate_sheet_only' => 'boolean',
         ];
     }
 

@@ -5,7 +5,6 @@ namespace App\Filament\Resources\Hotels;
 use App\Filament\Resources\Hotels\Pages\CreateHotel;
 use App\Filament\Resources\Hotels\Pages\EditHotel;
 use App\Filament\Resources\Hotels\Pages\ListHotels;
-use App\Filament\Resources\Hotels\RelationManagers\RateSheetsRelationManager;
 use App\Filament\Resources\Hotels\RelationManagers\RoomTypesRelationManager;
 use App\Filament\Resources\Hotels\Schemas\HotelForm;
 use App\Filament\Resources\Hotels\Tables\HotelsTable;
@@ -23,9 +22,9 @@ class HotelResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingOffice2;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Catalogo';
+    protected static string|UnitEnum|null $navigationGroup = 'Solo Land';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $modelLabel = 'hotel';
 
@@ -47,7 +46,6 @@ class HotelResource extends Resource
     {
         return [
             RoomTypesRelationManager::class,
-            RateSheetsRelationManager::class,
         ];
     }
 

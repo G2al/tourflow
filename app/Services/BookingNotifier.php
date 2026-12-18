@@ -38,6 +38,9 @@ class BookingNotifier
 
         if ($action !== BookingAction::Quote) {
             $this->toOperator(new BookingMail($booking, $event, BookingMail::OPERATOR));
+        } elseif ($booking->onRequestReasons() !== []) {
+            // Preventivo con camere su richiesta: l'operatore deve verificare con l'hotel.
+            $this->toOperator(new BookingMail($booking, 'quote_on_request', BookingMail::OPERATOR));
         }
     }
 
