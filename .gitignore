@@ -24,3 +24,6 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Listini hotel privati (contengono tariffe contrattuali)
+/listino.pdf

@@ -46,4 +46,9 @@ class Hotel extends Model
     {
         return $this->hasMany(RoomType::class)->orderBy('sort_order')->orderBy('id');
     }
+
+    public function rateSheets(): HasMany
+    {
+        return $this->hasMany(HotelRateSheet::class)->latest('imported_at');
+    }
 }
