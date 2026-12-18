@@ -27,7 +27,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->brandName('TourFlow')
+            ->brandName(fn (): string => config('app.name'))
             ->colors([
                 'primary' => Color::Sky,
             ])

@@ -9,7 +9,7 @@ class Setting extends Model
 {
     public const DEFAULTS = [
         // Tour operator
-        'company_name' => 'TourFlow',
+        'company_name' => 'Queen Travel',
         'whatsapp_number' => '',
         'contact_email' => '',
         'contact_phone' => '',

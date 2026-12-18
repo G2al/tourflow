@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Bookings\Tables;
 
 use App\Enums\BookingStatus;
 use App\Models\Booking;
+use App\Models\BookingItem;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -21,7 +22,7 @@ class BookingsTable
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
-                ->with(['items', 'agency'])
+                ->with(['items.hotel', 'agency'])
                 ->withCount('passengers')
                 ->withMin('items as first_service_date', 'start_date'))
             ->defaultSort('created_at', 'desc')
@@ -33,15 +34,18 @@ class BookingsTable
                     ->weight('bold')
                     ->copyable()
                     ->description(fn (Booking $record) => $record->created_at->format('d/m/Y H:i')),
+                // Servizio principale in chiaro (hotel o titolo), tipo e date sotto.
                 TextColumn::make('services')
-                    ->label('Servizi')
-                    ->state(fn (Booking $record) => $record->items->map(fn ($item) => "{$item->title} ({$item->mode->getLabel()})")->all())
-                    ->listWithLineBreaks()
-                    ->limitList(2)
-                    ->wrap(),
+                    ->label('Servizio')
+                    ->state(fn (Booking $record) => static::serviceName($record->items->first()))
+                    ->description(fn (Booking $record) => static::serviceDetails($record))
+                    ->weight('medium')
+                    ->wrap()
+                    ->extraAttributes(['style' => 'min-width:220px;max-width:300px']),
                 TextColumn::make('first_service_date')
-                    ->label('Partenza')
+                    ->label('Arrivo')
                     ->date('d/m/Y')
+                    ->description(fn (Booking $record) => ($nights = $record->items->first()?->nights) ? $nights.' notti' : null)
                     ->sortable(),
                 TextColumn::make('contact_last_name')
                     ->label('Referente')
@@ -68,9 +72,9 @@ class BookingsTable
                         : null),
                 IconColumn::make('proforma_viewed_at')
                     ->label('Proforma letta')
-                    ->state(fn (Booking $record) => $record->proforma_viewed_at !== null)
+                    ->state(fn (Booking $record) => $record->isAgencyBooking() ? $record->proforma_viewed_at !== null : null)
                     ->boolean()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -99,5 +103,32 @@ class BookingsTable
                 ViewAction::make(),
                 EditAction::make(),
             ]);
+    }
+
+    private static function serviceName(?BookingItem $item): string
+    {
+        if ($item === null) {
+            return '—';
+        }
+
+        return $item->hotel?->name ?? $item->title;
+    }
+
+    /** Tipo di servizio, destinazione/periodo e numero di servizi aggiuntivi. */
+    private static function serviceDetails(Booking $record): ?string
+    {
+        $item = $record->items->first();
+        if ($item === null) {
+            return null;
+        }
+
+        $dates = $item->start_date?->format('d/m').($item->end_date && ! $item->end_date->equalTo($item->start_date) ? '–'.$item->end_date->format('d/m/Y') : '');
+        $others = $record->items->count() - 1;
+
+        return collect([
+            $item->mode->getLabel(),
+            $dates,
+            $others > 0 ? '+'.$others.($others === 1 ? ' altro servizio' : ' altri servizi') : null,
+        ])->filter()->implode(' · ');
     }
 }

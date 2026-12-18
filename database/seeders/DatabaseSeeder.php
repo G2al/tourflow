@@ -22,13 +22,13 @@ class DatabaseSeeder extends Seeder
         }
 
         Setting::setMany([
-            'company_name' => 'TourFlow Viaggi',
+            'company_name' => 'Queen Travel',
             'whatsapp_number' => '393331234567',
             'contact_email' => 'info@tourflow.test',
             'contact_phone' => '+39 06 1234567',
             'address' => 'Via Roma 1, 00100 Roma (RM)',
             'vat_number' => '01234567890',
-            'bank_beneficiary' => 'TourFlow Viaggi Srl',
+            'bank_beneficiary' => 'Queen Travel',
             'bank_name' => 'Banca di prova',
             'bank_iban' => 'IT60X0542811101000000123456',
         ]);
