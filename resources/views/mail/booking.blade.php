@@ -21,7 +21,7 @@
 {{ $item->start_date->format('d/m/Y') }}@if ($item->nights) – {{ $item->end_date->format('d/m/Y') }} ({{ $item->nights }} notti)@endif
 
 @endforeach
-**Passeggeri:** {{ $booking->passengers->count() }} · capogruppo {{ $booking->leadPassenger()?->fullName() }}
+**Passeggeri:** {{ $booking->passengers->count() }} · 1° adulto {{ $booking->leadPassenger()?->fullName() }}
 </x-mail::panel>
 
 <x-mail::table>
@@ -41,7 +41,7 @@
 **Telefono:** {{ $booking->contact_phone }}<br>
 **Email:** {{ $booking->contact_email }}
 @if ($booking->agency)
-<br>**Agenzia:** {{ $booking->agency->company_name }} (P.IVA {{ $booking->agency->vat_number }}) · {{ $booking->agency->phone }} · {{ $booking->agency->email }}
+<br>**Agenzia:** {{ $booking->agency->company_name }} ({{ $booking->agency->fiscalId() }}) · {{ $booking->agency->phone }} · {{ $booking->agency->email }}
 @if ($booking->agency_reference)<br>**Rif. pratica agenzia:** {{ $booking->agency_reference }}@endif
 @endif
 @if ($booking->notes)

@@ -7,6 +7,7 @@ use App\Models\Setting;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -67,19 +68,35 @@ class UserForm
                             ->suffix('%')
                             ->numeric()
                             ->minValue(0)
-                            ->maxValue(100)
-                            ->columnSpanFull(),
+                            ->maxValue(100),
+                        TextInput::make('deposit_percent')
+                            ->label('Acconto sui pacchetti')
+                            ->helperText(fn () => 'Lascia vuoto per usare l\'acconto predefinito ('.Setting::get('deposit_percent').'%).')
+                            ->suffix('%')
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(100),
+                        TextInput::make('max_daily_bookings')
+                            ->label('Massimo pratiche al giorno')
+                            ->helperText('Opzioni e conferme che bloccano disponibilità. Vuoto = nessun limite.')
+                            ->integer()
+                            ->minValue(1),
+                        TextEntry::make('coins')
+                            ->label('Queen Coins')
+                            ->state(fn ($record) => $record ? $record->coinsBalance().' coin (1 coin = 1 €, +1 per ogni pratica saldata)' : '—'),
                         TextInput::make('company_name')
                             ->label('Ragione sociale')
                             ->required()
                             ->maxLength(255),
                         TextInput::make('vat_number')
                             ->label('Partita IVA')
-                            ->required()
+                            ->helperText('Partita IVA oppure codice fiscale.')
+                            ->requiredWithout('tax_code')
                             ->unique(ignoreRecord: true)
                             ->maxLength(20),
                         TextInput::make('tax_code')
                             ->label('Codice fiscale')
+                            ->requiredWithout('vat_number')
                             ->maxLength(20),
                         TextInput::make('license_number')
                             ->label('Licenza / autorizzazione')

@@ -41,6 +41,12 @@ class UsersTable
                     ->state(fn ($record) => $record->agency ? rtrim(rtrim(number_format($record->agency->feePercent(), 2, ',', ''), '0'), ',').'%' : null)
                     ->description(fn ($record) => $record->agency && $record->agency->fee_percent === null ? 'predefinita' : null)
                     ->placeholder('-'),
+                TextColumn::make('agency_coins')
+                    ->label('Queen Coins')
+                    ->state(fn ($record) => $record->agency ? $record->agency->coinsBalance() : null)
+                    ->badge()
+                    ->color('warning')
+                    ->placeholder('—'),
                 TextColumn::make('bookings_count')
                     ->label('Pratiche')
                     ->counts('bookings')

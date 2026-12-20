@@ -36,6 +36,9 @@ use Illuminate\Validation\ValidationException;
  */
 class CartPricer
 {
+    /** Età convenzionale di un adulto indicato senza età né data di nascita. */
+    public const ADULT_WITHOUT_AGE = 30;
+
     public const MAX_ROOMS = 4;
 
     public const MAX_ROOM_OCCUPANCY = 4;
@@ -82,7 +85,8 @@ class CartPricer
             $summary[] = [
                 'position' => $position,
                 'birth_date' => $passenger['birth_date']?->toDateString(),
-                'age' => $age,
+                // null = adulto indicato senza età (Solo Land).
+                'age' => $passenger['birth_date'] === null && $passenger['age'] === null ? null : $age,
                 'age_category' => AgePolicy::categoryFor($age)->value,
             ];
         }
@@ -90,7 +94,13 @@ class CartPricer
         $paying = collect($summary)->where('age_category', '!=', AgeCategory::Infant->value)->count();
         $insurances = $this->insurances($cart['insurance_ids'] ?? [], $paying);
 
+        // Blocca prezzo e acconto valgono solo per i pacchetti volo + hotel:
+        // Solo Land, escursioni e transfer si saldano per intero dopo la conferma.
+        $hasPackage = collect($items)->contains(fn (array $item) => $item['mode'] === BookingMode::FlightHotel->value);
         $priceLock = (bool) ($cart['price_lock'] ?? false);
+        if ($priceLock && ! $hasPackage) {
+            throw ValidationException::withMessages(['price_lock' => 'Il "Blocca prezzo" è disponibile solo per i pacchetti volo + hotel.']);
+        }
         $priceLockAmount = $priceLock ? Setting::float('price_lock_amount') : 0.0;
 
         $itemsTotal = round(array_sum(array_column($items, 'total')), 2);
@@ -100,7 +110,7 @@ class CartPricer
         $feePercent = $agency?->feePercent();
         $feeAmount = $feePercent !== null ? round($total * $feePercent / 100, 2) : 0.0;
         $amountDue = round($total - $feeAmount, 2);
-        $depositPercent = Setting::float('deposit_percent');
+        $depositPercent = $hasPackage ? ($agency?->depositPercent() ?? Setting::float('deposit_percent')) : 100.0;
 
         $problems = $this->inventory->problems($roomRequests, $seatRequests, $excludeBookingId);
         $inItem = fn (array $list, array $item) => collect($list)->keys()->contains(fn (string $key) => str_starts_with($key, "items.{$item['index']}."));
@@ -139,6 +149,8 @@ class CartPricer
                 'deposit_percent' => $depositPercent,
                 'deposit_amount' => round($amountDue * $depositPercent / 100, 2),
             ],
+            // deposit = acconto alla conferma e saldo dopo; full = saldo intero dopo la conferma.
+            'payment' => ['type' => $hasPackage ? 'deposit' : 'full', 'method' => 'bank_transfer'],
             'available' => $status === RateSheetPricer::AVAILABLE,
             'status' => $status,
             'availability_problems' => [...$problems, ...array_diff_key($onRequest, $problems)],
@@ -153,9 +165,12 @@ class CartPricer
     {
         $passengers = [];
         foreach (array_values($data) as $position => $passenger) {
-            $passengers[$position] = empty($passenger['birth_date'])
-                ? ['birth_date' => null, 'age' => (int) $passenger['age']]
-                : ['birth_date' => CarbonImmutable::parse($passenger['birth_date'])->startOfDay(), 'age' => null];
+            // Senza data di nascita né età il passeggero è un adulto (Solo Land: per gli adulti bastano nome e cognome).
+            $passengers[$position] = match (true) {
+                ! empty($passenger['birth_date']) => ['birth_date' => CarbonImmutable::parse($passenger['birth_date'])->startOfDay(), 'age' => null],
+                isset($passenger['age']) => ['birth_date' => null, 'age' => (int) $passenger['age']],
+                default => ['birth_date' => null, 'age' => null],
+            };
         }
 
         return $passengers;
@@ -169,7 +184,11 @@ class CartPricer
      */
     private function ageAt(array $passenger, CarbonImmutable $date): int
     {
-        return $passenger['birth_date'] ? AgePolicy::ageAt($passenger['birth_date'], $date) : $passenger['age'];
+        return match (true) {
+            $passenger['birth_date'] !== null => AgePolicy::ageAt($passenger['birth_date'], $date),
+            $passenger['age'] !== null => $passenger['age'],
+            default => self::ADULT_WITHOUT_AGE,
+        };
     }
 
     /**

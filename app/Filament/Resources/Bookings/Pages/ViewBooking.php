@@ -31,14 +31,19 @@ class ViewBooking extends ViewRecord
                 ->url(fn (Booking $record) => 'https://wa.me/'.preg_replace('/\D+/', '', $record->contact_phone), shouldOpenInNewTab: true),
             ActionGroup::make([
                 Action::make('quote_pdf')
-                    ->label('Preventivo PDF')
+                    ->label(fn (Booking $record) => $record->documentTitle().' PDF')
                     ->icon('heroicon-o-document-text')
                     ->url(fn (Booking $record) => route('admin.bookings.document', [$record, 'quote']), shouldOpenInNewTab: true),
                 Action::make('proforma_pdf')
-                    ->label('Proforma PDF')
+                    ->label('Prefattura PDF')
                     ->icon('heroicon-o-banknotes')
                     ->visible(fn (Booking $record) => $record->confirmed_at !== null)
                     ->url(fn (Booking $record) => route('admin.bookings.document', [$record, 'proforma']), shouldOpenInNewTab: true),
+                Action::make('voucher_pdf')
+                    ->label('Voucher PDF')
+                    ->icon('heroicon-o-ticket')
+                    ->visible(fn (Booking $record) => $record->canDownloadVoucher())
+                    ->url(fn (Booking $record) => route('admin.bookings.document', [$record, 'voucher']), shouldOpenInNewTab: true),
             ])->label('Documenti')->icon('heroicon-o-document')->button()->color('gray'),
             $this->statusAction('deposit', 'Acconto ricevuto', BookingStatus::DepositReceived, 'primary', 'heroicon-o-banknotes',
                 [BookingStatus::Confirmed, BookingStatus::ProformaSent, BookingStatus::ProformaViewed]),

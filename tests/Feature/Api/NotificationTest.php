@@ -105,6 +105,7 @@ class NotificationTest extends ApiTestCase
     {
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Giulia Neri',
+            'phone' => '+39 333 1234567',
             'email' => 'giulia@neriviaggi.test',
             'password' => 'password123',
             'password_confirmation' => 'password123',

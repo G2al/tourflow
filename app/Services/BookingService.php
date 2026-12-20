@@ -11,6 +11,7 @@ use App\Models\LegalPage;
 use App\Models\RoomType;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\CartItems;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,14 +24,18 @@ use Illuminate\Validation\ValidationException;
 class BookingService
 {
     private const PASSENGER_FIELDS = [
-        'first_name', 'last_name', 'birth_date', 'gender', 'tax_code', 'nationality',
-        'document_type', 'document_number', 'document_expiry',
+        'first_name', 'last_name', 'birth_date', 'age', 'birth_place', 'birth_place_code', 'gender', 'tax_code', 'nationality',
+        'document_type', 'document_number', 'document_expiry', 'residence_address', 'residence_city', 'residence_zip',
     ];
+
+    /** Dati che determinano il prezzo: non cambiano dopo il preventivo. */
+    private const PRICE_FIELDS = ['birth_date', 'age'];
 
     public function __construct(
         private CartPricer $pricer,
         private BookingNotifier $notifier,
         private Inventory $inventory,
+        private TaxCodes $taxCodes,
     ) {}
 
     /**
@@ -50,13 +55,17 @@ class BookingService
     public function create(array $data, BookingAction $action, ?User $user = null, ?string $ip = null): Booking
     {
         $agency = $this->agencyOf($user);
-        $passengers = array_values($data['passengers']);
+        $hasFlight = CartItems::hasFlightPackage($data['items']);
+        $passengers = $this->completeLeadPassenger(array_values($data['passengers']), $hasFlight);
 
         if ($action->holdsInventory()) {
-            $this->assertPassengersComplete($passengers);
+            $this->assertPassengersComplete($passengers, $hasFlight);
         }
 
         $booking = DB::transaction(function () use ($data, $action, $user, $agency, $ip, $passengers) {
+            if ($action->holdsInventory()) {
+                $this->assertDailyLimit($agency);
+            }
             $this->lockInventory($data['items']);
 
             $pricing = $this->pricer->price($data, $agency);
@@ -117,13 +126,17 @@ class BookingService
             ]);
         }
 
+        $hasFlight = CartItems::hasFlightPackage($booking->price_breakdown['request']['items'] ?? []);
+
         if (! empty($data['passengers'])) {
-            $this->updatePassengers($booking, array_values($data['passengers']));
+            $this->updatePassengers($booking, $this->completeLeadPassenger(array_values($data['passengers']), $hasFlight, $booking));
         }
 
-        $this->assertPassengersComplete($booking->passengers()->get()->map->only(self::PASSENGER_FIELDS)->all());
+        $this->assertPassengersComplete($booking->passengers()->orderBy('position')->get()
+            ->map(fn ($passenger) => [...$passenger->only(self::PASSENGER_FIELDS), 'birth_date' => $passenger->birth_date?->toDateString()])->all(), $hasFlight);
 
         $booking = DB::transaction(function () use ($booking, $action, $ip) {
+            $this->assertDailyLimit($booking->agency, $booking->id);
             $request = $booking->price_breakdown['request'];
             $this->lockInventory($request['items']);
 
@@ -311,7 +324,8 @@ class BookingService
         $attributes = match ($action) {
             BookingAction::Quote => [
                 'status' => BookingStatus::Quote,
-                'quote_valid_until' => today()->addDays(Setting::int('quote_validity_days')),
+                // 0 = il preventivo non scade.
+                'quote_valid_until' => Setting::int('quote_validity_days') > 0 ? today()->addDays(Setting::int('quote_validity_days')) : null,
             ],
             BookingAction::Option => [
                 'status' => BookingStatus::Option,
@@ -415,7 +429,7 @@ class BookingService
     private function cartRequest(array $data): array
     {
         return [
-            'passengers' => array_map(fn (array $p) => ['birth_date' => $p['birth_date']], array_values($data['passengers'])),
+            'passengers' => array_map(fn (array $p) => ['birth_date' => $p['birth_date'] ?? null, 'age' => $p['age'] ?? null], array_values($data['passengers'])),
             'items' => array_values($data['items']),
             'insurance_ids' => array_values($data['insurance_ids'] ?? []),
             'price_lock' => (bool) ($data['price_lock'] ?? false),
@@ -452,23 +466,94 @@ class BookingService
     }
 
     /**
-     * Per bloccare disponibilità servono nome, cognome e sesso di ogni passeggero.
+     * Per bloccare disponibilità servono nome e cognome di ogni passeggero.
+     * Pacchetti con volo: anche il sesso e, per il 1° adulto, data e luogo
+     * di nascita, codice fiscale e residenza.
      *
      * @param  array<int, array<string, mixed>>  $passengers
      */
-    private function assertPassengersComplete(array $passengers): void
+    private function assertPassengersComplete(array $passengers, bool $hasFlight): void
     {
+        $required = ['first_name' => 'nome', 'last_name' => 'cognome', ...($hasFlight ? ['gender' => 'sesso'] : [])];
+        $lead = $hasFlight ? [
+            'birth_place_code' => 'luogo di nascita',
+            'tax_code' => 'codice fiscale',
+            'residence_address' => 'indirizzo di residenza',
+            'residence_city' => 'città di residenza',
+            'residence_zip' => 'CAP di residenza',
+        ] : [];
+
         $errors = [];
         foreach (array_values($passengers) as $position => $passenger) {
-            foreach (['first_name' => 'nome', 'last_name' => 'cognome', 'gender' => 'sesso'] as $field => $label) {
+            foreach ($position === 0 ? [...$required, ...$lead] : $required as $field => $label) {
                 if (blank($passenger[$field] ?? null)) {
-                    $errors["passengers.{$position}.{$field}"] = "Il campo {$label} è obbligatorio per bloccare la pratica.";
+                    $errors["passengers.{$position}.{$field}"] = $position === 0 && isset($lead[$field])
+                        ? "Il campo {$label} del 1° adulto è obbligatorio per i pacchetti con volo."
+                        : "Il campo {$label} è obbligatorio per bloccare la pratica.";
                 }
+            }
+            if (filled($passenger['tax_code'] ?? null) && ! $this->taxCodes->isWellFormed($passenger['tax_code'])) {
+                $errors["passengers.{$position}.tax_code"] = 'Codice fiscale non valido.';
             }
         }
 
         if ($errors) {
             throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
+     * 1° adulto dei pacchetti con volo: nome del luogo di nascita dal codice
+     * e codice fiscale calcolato se non indicato.
+     *
+     * @param  array<int, array<string, mixed>>  $passengers
+     * @return array<int, array<string, mixed>>
+     */
+    private function completeLeadPassenger(array $passengers, bool $hasFlight, ?Booking $booking = null): array
+    {
+        if (! isset($passengers[0])) {
+            return $passengers;
+        }
+
+        $lead = &$passengers[0];
+        if (filled($lead['birth_place_code'] ?? null)) {
+            $lead['birth_place_code'] = mb_strtoupper($lead['birth_place_code']);
+            $lead['birth_place'] = $this->taxCodes->placeName($lead['birth_place_code'])
+                ?? throw ValidationException::withMessages(['passengers.0.birth_place_code' => 'Luogo di nascita non riconosciuto.']);
+        }
+
+        if ($hasFlight && blank($lead['tax_code'] ?? null)) {
+            $birthDate = $lead['birth_date'] ?? $booking?->passengers()->where('position', 0)->value('birth_date');
+            $lead['tax_code'] = $this->taxCodes->generate($lead['first_name'] ?? null, $lead['last_name'] ?? null, $birthDate ? (string) $birthDate : null, $lead['gender'] ?? null, $lead['birth_place_code'] ?? null);
+        }
+        if (filled($lead['tax_code'] ?? null)) {
+            $lead['tax_code'] = mb_strtoupper(trim($lead['tax_code']));
+        }
+
+        return $passengers;
+    }
+
+    /**
+     * Limite giornaliero dell'agenzia: pratiche che bloccano disponibilità
+     * (opzioni e conferme) create o confermate oggi.
+     */
+    private function assertDailyLimit(?Agency $agency, ?int $excludeBookingId = null): void
+    {
+        if (! $agency?->max_daily_bookings) {
+            return;
+        }
+
+        $today = Booking::query()
+            ->where('agency_id', $agency->id)
+            ->when($excludeBookingId, fn ($query) => $query->whereKeyNot($excludeBookingId))
+            ->holdingInventory()
+            ->where(fn ($query) => $query->where('created_at', '>=', today())->orWhere('confirmed_at', '>=', today()))
+            ->count();
+
+        if ($today >= $agency->max_daily_bookings) {
+            throw ValidationException::withMessages([
+                'limit' => "Limite giornaliero raggiunto: la tua agenzia può bloccare al massimo {$agency->max_daily_bookings} pratiche al giorno. Riprova domani o contatta il tour operator.",
+            ]);
         }
     }
 
@@ -489,13 +574,18 @@ class BookingService
         foreach ($existing as $passenger) {
             $data = $passengers[$passenger->position];
 
-            if ($data['birth_date'] !== $passenger->birth_date->toDateString()) {
+            if (filled($data['birth_date'] ?? null) && $passenger->birth_date && $data['birth_date'] !== $passenger->birth_date->toDateString()) {
                 throw ValidationException::withMessages([
                     "passengers.{$passenger->position}.birth_date" => 'La data di nascita non può cambiare: crea un nuovo preventivo.',
                 ]);
             }
+            if (isset($data['age']) && $passenger->age !== null && (int) $data['age'] !== $passenger->age) {
+                throw ValidationException::withMessages([
+                    "passengers.{$passenger->position}.age" => 'L\'età non può cambiare: crea un nuovo preventivo.',
+                ]);
+            }
 
-            $passenger->update(Arr::only($data, self::PASSENGER_FIELDS));
+            $passenger->update(Arr::except(Arr::only($data, self::PASSENGER_FIELDS), self::PRICE_FIELDS));
         }
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AgencyCoinsController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\CartController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\Api\LegalPageController;
 use App\Http\Controllers\Api\PackageController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\StaySearchController;
+use App\Http\Controllers\Api\TaxCodeController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -48,6 +50,9 @@ Route::prefix('v1')->group(function () {
     Route::get('stays/rules', [StaySearchController::class, 'rules'])->middleware('throttle:search');
 
     Route::post('cart/quote', [CartController::class, 'quote'])->middleware('throttle:cart');
+    Route::get('birth-places', [TaxCodeController::class, 'places'])->middleware('throttle:cart');
+    Route::post('tax-code', [TaxCodeController::class, 'calculate'])->middleware('throttle:cart');
+    Route::get('agency/coins', AgencyCoinsController::class)->middleware('auth:sanctum');
     Route::post('bookings', [BookingController::class, 'store'])->middleware('throttle:bookings');
 
     Route::get('bookings', [BookingController::class, 'index'])->middleware('auth:sanctum');
@@ -59,5 +64,6 @@ Route::prefix('v1')->group(function () {
         Route::post('cancel', [BookingController::class, 'cancel'])->middleware('throttle:bookings');
         Route::get('quote.pdf', [BookingController::class, 'quotePdf'])->name('api.bookings.quote-pdf');
         Route::get('proforma', [BookingController::class, 'proforma'])->middleware('signed')->name('api.bookings.proforma');
+        Route::get('voucher.pdf', [BookingController::class, 'voucher'])->name('api.bookings.voucher');
     });
 });

@@ -15,7 +15,7 @@
 Un'agenzia si è registrata ed è già operativa con la fee predefinita del {{ $fee }}%.
 
 <x-mail::panel>
-**{{ $agency->company_name }}** · P.IVA {{ $agency->vat_number }}<br>
+**{{ $agency->company_name }}** · {{ $agency->fiscalId() }}<br>
 {{ $agency->fullAddress() }}<br>
 {{ $agency->email }} · {{ $agency->phone }}<br>
 Operatore: {{ $agency->user->name }} ({{ $agency->user->email }})

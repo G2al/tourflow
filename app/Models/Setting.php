@@ -26,7 +26,7 @@ class Setting extends Model
         'option_hours_guest' => '6',
         'price_lock_amount' => '49',
         'deposit_percent' => '30',
-        'quote_validity_days' => '7',
+        'quote_validity_days' => '0',
 
         // Bonifico (proforma)
         'bank_beneficiary' => '',

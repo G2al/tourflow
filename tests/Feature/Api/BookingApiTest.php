@@ -5,6 +5,7 @@ namespace Tests\Feature\Api;
 use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Models\Package;
+use App\Models\User;
 use Illuminate\Support\Facades\URL;
 
 class BookingApiTest extends ApiTestCase
@@ -28,22 +29,24 @@ class BookingApiTest extends ApiTestCase
         $this->assertEquals(1357, $data['totals']['total']);
         $this->assertNull($data['totals']['feePercent']);
         $this->assertEquals(1357, $data['totals']['amountDue']);
-        $this->assertEquals(407.1, $data['totals']['depositAmount']);
+        // Solo soggiorno: niente acconto, saldo intero con bonifico dopo la conferma.
+        $this->assertEquals(1357, $data['totals']['depositAmount']);
+        $this->assertSame(['type' => 'full', 'method' => 'bank_transfer'], $data['payment']);
         $this->assertTrue($data['available']);
     }
 
     public function test_agency_quote_applies_the_fee_on_the_whole_booking(): void
     {
         $data = $this->withToken($this->agencyToken())
-            ->postJson('/api/v1/cart/quote', $this->hotelOnlyCart(['price_lock' => true]))
+            ->postJson('/api/v1/cart/quote', $this->hotelOnlyCart())
             ->json('data');
 
-        // 1357 + blocca prezzo 49 = 1406; fee 10% = 140,60.
-        $this->assertEquals(1406, $data['totals']['total']);
+        // 1357, fee 10% = 135,70; solo soggiorno: saldo intero.
+        $this->assertEquals(1357, $data['totals']['total']);
         $this->assertEquals(10, $data['totals']['feePercent']);
-        $this->assertEquals(140.6, $data['totals']['feeAmount']);
-        $this->assertEquals(1265.4, $data['totals']['amountDue']);
-        $this->assertEquals(379.62, $data['totals']['depositAmount']);
+        $this->assertEquals(135.7, $data['totals']['feeAmount']);
+        $this->assertEquals(1221.3, $data['totals']['amountDue']);
+        $this->assertEquals(1221.3, $data['totals']['depositAmount']);
     }
 
     public function test_room_type_supplement_single_supplement_and_multiple_rooms(): void
@@ -165,7 +168,7 @@ class BookingApiTest extends ApiTestCase
         $response = $this->postJson('/api/v1/bookings', $this->booking('quote', $this->hotelOnlyCart(['passengers' => $this->family(false)])))
             ->assertCreated()
             ->assertJsonPath('data.status', 'quote')
-            ->assertJsonPath('data.quoteValidUntil', '2026-10-16')
+            ->assertJsonPath('data.quoteValidUntil', null)
             ->assertJsonPath('data.actions.canOption', true)
             ->assertJsonPath('data.totals.total', 1357);
 
@@ -187,7 +190,9 @@ class BookingApiTest extends ApiTestCase
 
         $this->postJson('/api/v1/bookings', $this->booking('option', $this->hotelOnlyCart(['passengers' => $this->family(false)])))
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['passengers.0.first_name', 'passengers.3.gender']);
+            ->assertJsonValidationErrors(['passengers.0.first_name'])
+            // Il sesso serve solo per i pacchetti con volo.
+            ->assertJsonMissingValidationErrors(['passengers.3.gender']);
     }
 
     public function test_guest_option_lasts_6_hours_and_then_expires(): void
@@ -270,7 +275,8 @@ class BookingApiTest extends ApiTestCase
         $this->postJson('/api/v1/bookings', $this->booking('confirm'))
             ->assertCreated()
             ->assertJsonPath('data.status', 'confirmed')
-            ->assertJsonPath('data.documents.proformaUrl', null)
+            ->assertJsonPath('data.documents.title', 'Conferma di prenotazione')
+            ->assertJsonPath('data.documents.voucherUrl', null)
             ->assertJsonPath('data.actions.canCancel', false);
     }
 
@@ -284,7 +290,7 @@ class BookingApiTest extends ApiTestCase
             ->assertJsonPath('data.isAgencyBooking', true)
             ->assertJsonPath('data.agencyReference', 'PR-001')
             ->assertJsonPath('data.totals.amountDue', 1221.3)
-            ->assertJsonPath('data.totals.depositAmount', 366.39);
+            ->assertJsonPath('data.totals.depositAmount', 1221.3);
 
         $booking = Booking::where('code', $response->json('data.code'))->firstOrFail();
         $this->assertNull($booking->proforma_viewed_at);
@@ -325,19 +331,56 @@ class BookingApiTest extends ApiTestCase
 
     public function test_price_is_recalculated_unless_price_lock_was_bought(): void
     {
-        $unlocked = $this->postJson('/api/v1/bookings', $this->booking('quote'))->json('data');
-        $locked = $this->postJson('/api/v1/bookings', $this->booking('quote', $this->hotelOnlyCart(['price_lock' => true])))->json('data');
+        $unlocked = $this->postJson('/api/v1/bookings', $this->booking('quote', $this->flightCart()))->json('data');
+        $locked = $this->postJson('/api/v1/bookings', $this->booking('quote', $this->flightCart(['price_lock' => true])))->json('data');
 
         // Il listino aumenta dopo il preventivo.
         $this->hurghada()->periods()->where('name', 'Autunno')->update(['adult_price' => 80, 'child_price' => 40]);
 
+        // Hotel 2 × 490 + volo 2 × 290 + trasferimenti 2 × 15 = 1590.
         $this->postJson("/api/v1/bookings/{$unlocked['code']}/confirm?token={$unlocked['accessToken']}", ['terms_accepted' => true])
             ->assertOk()
-            ->assertJsonPath('data.totals.total', 1357 + 7 * 10 * 2 + 7 * 5);
+            ->assertJsonPath('data.totals.total', 1590 + 7 * 10 * 2);
 
         $this->postJson("/api/v1/bookings/{$locked['code']}/confirm?token={$locked['accessToken']}", ['terms_accepted' => true])
             ->assertOk()
-            ->assertJsonPath('data.totals.total', 1357 + 49);
+            ->assertJsonPath('data.totals.total', 1590 + 49);
+    }
+
+    public function test_price_lock_and_deposit_are_only_for_flight_packages(): void
+    {
+        $this->postJson('/api/v1/cart/quote', $this->hotelOnlyCart(['price_lock' => true]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('price_lock');
+
+        $data = $this->postJson('/api/v1/cart/quote', $this->flightCart())->assertOk()->json('data');
+        $this->assertSame('deposit', $data['payment']['type']);
+        $this->assertEquals(30, $data['totals']['depositPercent']);
+        $this->assertEquals(477, $data['totals']['depositAmount']);
+
+        // Acconto personalizzato per l'agenzia.
+        User::where('email', 'agenzia@tourflow.test')->firstOrFail()->agency->update(['deposit_percent' => 20]);
+        $data = $this->withToken($this->agencyToken())->postJson('/api/v1/cart/quote', $this->flightCart())->assertOk()->json('data');
+        $this->assertEquals(20, $data['totals']['depositPercent']);
+        $this->assertEquals(round($data['totals']['amountDue'] * 0.2, 2), $data['totals']['depositAmount']);
+    }
+
+    public function test_flight_package_needs_lead_adult_details_and_computes_the_tax_code(): void
+    {
+        $passengers = array_slice($this->family(), 0, 2);
+        unset($passengers[0]['tax_code'], $passengers[0]['residence_zip']);
+        $cart = $this->flightCart(['passengers' => $passengers]);
+
+        $this->postJson('/api/v1/bookings', $this->booking('confirm', $cart))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('passengers.0.residence_zip');
+
+        $cart['passengers'][0]['residence_zip'] = '00100';
+        $this->postJson('/api/v1/bookings', $this->booking('confirm', $cart))
+            ->assertCreated()
+            ->assertJsonPath('data.passengers.0.taxCode', 'BNCLCU85C10H501B')
+            ->assertJsonPath('data.passengers.0.birthPlace', 'ROMA (RM)')
+            ->assertJsonPath('data.passengers.0.residenceCity', 'Roma');
     }
 
     public function test_quotes_and_options_can_be_cancelled_online(): void

@@ -22,9 +22,14 @@ class CartRequest extends FormRequest
     {
         return [
             'passengers' => ['required', 'array', 'min:1', 'max:'.self::MAX_PASSENGERS],
-            // Nel preventivo basta l'età al check-in; la data di nascita serve per prenotare.
-            'passengers.*.birth_date' => ['required_without:passengers.*.age', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            // Data di nascita oppure età al check-in; senza nessuna delle due è un adulto.
+            // Per prenotare un pacchetto con volo la data di nascita è obbligatoria (StoreBookingRequest).
+            'passengers.*.birth_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'passengers.*.age' => ['nullable', 'integer', 'min:0', 'max:120'],
+            'passengers.*.birth_place_code' => ['nullable', 'string', 'size:4'],
+            'passengers.*.residence_address' => ['nullable', 'string', 'max:255'],
+            'passengers.*.residence_city' => ['nullable', 'string', 'max:255'],
+            'passengers.*.residence_zip' => ['nullable', 'string', 'max:10'],
             'passengers.*.first_name' => ['nullable', 'string', 'max:100'],
             'passengers.*.last_name' => ['nullable', 'string', 'max:100'],
             'passengers.*.gender' => ['nullable', Rule::enum(Gender::class)],
@@ -56,12 +61,33 @@ class CartRequest extends FormRequest
         ];
     }
 
+    /**
+     * I dati validati vengono ricostruiti regola per regola: se un campo
+     * c'è solo su alcuni passeggeri (es. l'età dei bambini) l'ordine delle
+     * chiavi cambia. La posizione del passeggero è la chiave: la ripristino.
+     *
+     * @return mixed
+     */
+    public function validated($key = null, $default = null)
+    {
+        $data = parent::validated();
+        if (isset($data['passengers']) && is_array($data['passengers'])) {
+            ksort($data['passengers']);
+        }
+
+        return data_get($data, $key, $default);
+    }
+
     public function attributes(): array
     {
         return [
             'passengers' => 'passeggeri',
             'passengers.*.birth_date' => 'data di nascita',
             'passengers.*.age' => 'età',
+            'passengers.*.birth_place_code' => 'luogo di nascita',
+            'passengers.*.residence_address' => 'indirizzo di residenza',
+            'passengers.*.residence_city' => 'città di residenza',
+            'passengers.*.residence_zip' => 'CAP di residenza',
             'passengers.*.first_name' => 'nome',
             'passengers.*.last_name' => 'cognome',
             'passengers.*.gender' => 'sesso',

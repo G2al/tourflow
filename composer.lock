@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "69357fe452ce76a85c7de54ca9566df7",
+    "content-hash": "d282a6b501a7fd3b7f2258867cae785e",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -5466,6 +5466,73 @@
                 "source": "https://github.com/ramsey/uuid/tree/4.9.4"
             },
             "time": "2026-09-16T11:39:30+00:00"
+        },
+        {
+            "name": "robertogallea/laravel-codicefiscale",
+            "version": "3.3.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/robertogallea/laravel-codicefiscale.git",
+                "reference": "a66afc919befbb6b8e5a038d39ee76759959687c"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/robertogallea/laravel-codicefiscale/zipball/a66afc919befbb6b8e5a038d39ee76759959687c",
+                "reference": "a66afc919befbb6b8e5a038d39ee76759959687c",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/database": "^12.0|^13.0",
+                "illuminate/support": "^12.0|^13.0",
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "fakerphp/faker": "^1.20",
+                "friendsofphp/php-cs-fixer": "^3.0",
+                "laravel/boost": "^2.9",
+                "orchestra/testbench": "^10.1|^11.0",
+                "pestphp/pest": "^3.0",
+                "phpstan/phpstan": "^2.0",
+                "phpunit/phpunit": ">=9.0"
+            },
+            "suggest": {
+                "fakerphp/faker": "Required to use CodiceFiscaleProvider (^1.20)."
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Robertogallea\\CodiceFiscale\\Laravel\\CodiceFiscaleServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Robertogallea\\CodiceFiscale\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Roberto Gallea",
+                    "email": "write@robertogallea.com"
+                }
+            ],
+            "description": "Codice fiscale validation for php/laravel",
+            "support": {
+                "issues": "https://github.com/robertogallea/laravel-codicefiscale/issues",
+                "source": "https://github.com/robertogallea/laravel-codicefiscale/tree/3.3.0"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/robertogallea",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-12-01T20:38:54+00:00"
         },
         {
             "name": "ryangjchandler/blade-capture-directive",

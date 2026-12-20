@@ -58,7 +58,7 @@ abstract class ApiTestCase extends TestCase
     protected function family(bool $complete = true): array
     {
         $passengers = [
-            ['first_name' => 'Luca', 'last_name' => 'Bianchi', 'birth_date' => '1985-03-10', 'gender' => 'M', 'tax_code' => 'BNCLCU85C10H501X'],
+            ['first_name' => 'Luca', 'last_name' => 'Bianchi', 'birth_date' => '1985-03-10', 'gender' => 'M', 'tax_code' => 'BNCLCU85C10H501X', 'birth_place_code' => 'H501', 'residence_address' => 'Via Roma 1', 'residence_city' => 'Roma', 'residence_zip' => '00100'],
             ['first_name' => 'Anna', 'last_name' => 'Verdi', 'birth_date' => '1987-07-22', 'gender' => 'F'],
             ['first_name' => 'Marco', 'last_name' => 'Bianchi', 'birth_date' => '2018-05-01', 'gender' => 'M'],
             ['first_name' => 'Sofia', 'last_name' => 'Bianchi', 'birth_date' => '2026-01-15', 'gender' => 'F'],
@@ -84,6 +84,25 @@ abstract class ApiTestCase extends TestCase
                 'rooms' => [['room_type_id' => $this->roomType('Standard')->id, 'passengers' => [0, 1, 2, 3]]],
             ]],
             'insurance_ids' => [$this->insurance()->id],
+            ...$overrides,
+        ];
+    }
+
+    /**
+     * Volo + hotel a Hurghada (Napoli, 18/10) per i due adulti.
+     *
+     * @return array<string, mixed>
+     */
+    protected function flightCart(array $overrides = []): array
+    {
+        return [
+            'passengers' => array_slice($this->family(), 0, 2),
+            'items' => [[
+                'package_id' => $this->hurghada()->id,
+                'mode' => 'flight_hotel',
+                'flight_id' => $this->flight()->id,
+                'rooms' => [['room_type_id' => $this->roomType('Standard')->id, 'passengers' => [0, 1]]],
+            ]],
             ...$overrides,
         ];
     }

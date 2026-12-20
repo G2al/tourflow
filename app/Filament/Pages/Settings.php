@@ -62,18 +62,21 @@ class Settings extends Page
                             ->required(),
                         TextInput::make('quote_validity_days')
                             ->label('Validità preventivo')
+                            ->helperText('0 = il preventivo non scade.')
                             ->suffix('giorni')
                             ->integer()
-                            ->minValue(1)
+                            ->minValue(0)
                             ->required(),
                         TextInput::make('price_lock_amount')
                             ->label('Prezzo "Blocca prezzo" (a pratica)')
+                            ->helperText('Solo pacchetti volo + hotel.')
                             ->prefix('€')
                             ->numeric()
                             ->minValue(0)
                             ->required(),
                         TextInput::make('deposit_percent')
                             ->label('Acconto alla conferma')
+                            ->helperText('Solo pacchetti volo + hotel. Solo Land: saldo intero dopo la conferma. Si può personalizzare per agenzia.')
                             ->suffix('%')
                             ->numeric()
                             ->minValue(0)

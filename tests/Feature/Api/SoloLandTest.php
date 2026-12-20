@@ -356,7 +356,7 @@ class SoloLandTest extends ApiTestCase
             && str_contains($mail->render(), 'Release superato'));
     }
 
-    public function test_quote_accepts_ages_and_booking_requires_birth_dates(): void
+    public function test_quote_and_booking_work_with_names_and_children_ages_only(): void
     {
         // 13–20/01/2027, 2 adulti + bambini di 11 e 5 anni: bambini gratis, 41 € DBL × 2 × 7 = 574 €.
         $cart = $this->cart('2027-01-13', '2027-01-20', 2, ['2015-06-01', '2021-06-01']);
@@ -372,11 +372,24 @@ class SoloLandTest extends ApiTestCase
         $cart['items'][0]['rooms'][0]['passengers'] = [0, 1, 2];
         $this->assertEquals(819, $this->postJson('/api/v1/cart/quote', $cart)->assertOk()->json('data.totals.total'));
 
-        $this->postJson('/api/v1/cart/quote', [...$cart, 'passengers' => [['first_name' => 'X'], ['age' => 38], ['age' => 15]]])
-            ->assertUnprocessable()->assertJsonValidationErrors('passengers.0.birth_date');
+        // Solo Land: adulti con solo nome e cognome, bambini con l'età. Niente date di nascita.
+        $cart = $this->cart('2027-01-13', '2027-01-20', 2, ['2015-06-01', '2021-06-01']);
+        $cart['passengers'] = [
+            ['first_name' => 'Luca', 'last_name' => 'Rossi'],
+            ['first_name' => 'Anna', 'last_name' => 'Rossi'],
+            ['first_name' => 'Marco', 'last_name' => 'Rossi', 'age' => 11],
+            ['first_name' => 'Sara', 'last_name' => 'Rossi', 'age' => 5],
+        ];
+        $this->assertEquals(574, $this->postJson('/api/v1/cart/quote', $cart)->assertOk()->json('data.totals.total'));
 
-        $this->postJson('/api/v1/bookings', $this->booking('quote', $cart))
-            ->assertUnprocessable()->assertJsonValidationErrors(['passengers.0.birth_date', 'passengers.0.age']);
+        $this->postJson('/api/v1/bookings', $this->booking('confirm', $cart))
+            ->assertCreated()
+            ->assertJsonPath('data.totals.total', 574)
+            ->assertJsonPath('data.payment.type', 'full')
+            ->assertJsonPath('data.passengers.0.birthDate', null)
+            ->assertJsonPath('data.passengers.0.firstName', 'Luca')
+            ->assertJsonPath('data.passengers.0.ageCategory', 'adult')
+            ->assertJsonPath('data.passengers.2.age', 11);
     }
 
     public function test_search_counts_teenagers_as_adults_and_filters_hotels(): void

@@ -82,6 +82,16 @@ class Booking extends Model
 
     protected static function booted(): void
     {
+        // Queen Coins: pratica d'agenzia saldata = +1 coin, una sola volta.
+        static::saved(function (Booking $booking) {
+            if ($booking->agency_id && $booking->status === BookingStatus::Paid && $booking->wasChanged('status')) {
+                AgencyCoinTransaction::firstOrCreate(
+                    ['booking_id' => $booking->id],
+                    ['agency_id' => $booking->agency_id, 'amount' => AgencyCoinTransaction::COINS_PER_PAID_BOOKING, 'reason' => "Pratica {$booking->code} saldata"],
+                );
+            }
+        });
+
         static::creating(function (Booking $booking) {
             if (blank($booking->code)) {
                 do {
@@ -93,6 +103,38 @@ class Booking extends Model
 
             $booking->access_token ??= Str::random(48);
         });
+    }
+
+    /** Pratica confermata (da qui in poi: prefattura, pagamento, voucher). */
+    public function isConfirmed(): bool
+    {
+        return in_array($this->status, [BookingStatus::Confirmed, BookingStatus::ProformaSent, BookingStatus::ProformaViewed, BookingStatus::DepositReceived, BookingStatus::Paid], true);
+    }
+
+    /** Titolo del documento della pratica: cambia da solo con lo stato. */
+    public function documentTitle(): string
+    {
+        return match (true) {
+            $this->status === BookingStatus::Quote => 'Preventivo',
+            $this->status === BookingStatus::Option => 'Opzione',
+            $this->isConfirmed() => 'Conferma di prenotazione',
+            $this->status === BookingStatus::Expired => 'Opzione scaduta',
+            default => 'Pratica annullata',
+        };
+    }
+
+    /** Prefattura: agenzie dopo l'invio della proforma, privati dopo la conferma. */
+    public function canDownloadProforma(): bool
+    {
+        return $this->isAgencyBooking()
+            ? $this->proforma_sent_at !== null && ! $this->status->isFinal()
+            : $this->isConfirmed();
+    }
+
+    /** Voucher da presentare all'hotel: solo a pratica saldata. */
+    public function canDownloadVoucher(): bool
+    {
+        return $this->status === BookingStatus::Paid;
     }
 
     public function user(): BelongsTo

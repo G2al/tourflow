@@ -46,7 +46,7 @@ abstract class AdminTestCase extends TestCase
         return app(BookingService::class)->create([
             'contact' => ['first_name' => 'Luca', 'last_name' => 'Bianchi', 'email' => 'luca@example.com', 'phone' => '3332222222'],
             'passengers' => [
-                ['first_name' => 'Luca', 'last_name' => 'Bianchi', 'birth_date' => '1985-03-10', 'gender' => 'M', 'tax_code' => 'BNCLCU85C10H501X'],
+                ['first_name' => 'Luca', 'last_name' => 'Bianchi', 'birth_date' => '1985-03-10', 'gender' => 'M', 'tax_code' => 'BNCLCU85C10H501X', 'birth_place_code' => 'H501', 'residence_address' => 'Via Roma 1', 'residence_city' => 'Roma', 'residence_zip' => '00100'],
                 ['first_name' => 'Anna', 'last_name' => 'Verdi', 'birth_date' => '1987-07-22', 'gender' => 'F'],
             ],
             'items' => [[

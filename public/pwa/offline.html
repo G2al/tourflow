@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#09090B">
+    <title>Queen Travel · offline</title>
+    <style>
+        html, body { margin: 0; height: 100%; background: #09090B; color: #e4e4e7; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+        main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; text-align: center; box-sizing: border-box; }
+        img { width: min(70vw, 320px); height: auto; }
+        p { margin: 0; color: #a1a1aa; line-height: 1.5; }
+        button { margin-top: 8px; background: #ea580c; color: #fff; border: 0; border-radius: 10px; padding: 12px 22px; font-size: 16px; font-weight: 600; }
+    </style>
+</head>
+<body>
+<main>
+    <img src="/images/logo-queen-travel.png" alt="Queen Travel">
+    <p>Sei offline. Il gestionale ha bisogno della connessione<br>per mostrare dati sempre aggiornati.</p>
+    <button type="button" onclick="location.reload()">Riprova</button>
+</main>
+</body>
+</html>

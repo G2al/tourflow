@@ -46,7 +46,13 @@ class BookingResource extends JsonResource
                 'isLead' => $p->is_lead,
                 'firstName' => $p->first_name,
                 'lastName' => $p->last_name,
-                'birthDate' => $p->birth_date->toDateString(),
+                'birthDate' => $p->birth_date?->toDateString(),
+                'age' => $p->age,
+                'birthPlace' => $p->birth_place,
+                'birthPlaceCode' => $p->birth_place_code,
+                'residenceAddress' => $p->residence_address,
+                'residenceCity' => $p->residence_city,
+                'residenceZip' => $p->residence_zip,
                 'gender' => $p->gender?->value,
                 'taxCode' => $p->tax_code,
                 'nationality' => $p->nationality,
@@ -112,10 +118,19 @@ class BookingResource extends JsonResource
                 'canConfirm' => $status === BookingStatus::Quote || $optionActive,
                 'canCancel' => $status === BookingStatus::Quote || $status === BookingStatus::Option,
             ],
+            'payment' => $this->price_breakdown['payment'] ?? ['type' => (float) $this->deposit_percent >= 100 ? 'full' : 'deposit', 'method' => 'bank_transfer'],
+            // Un pulsante per documento: si mostra quando l'URL non è null.
             'documents' => [
+                // Documento di stato: Preventivo → Opzione → Conferma di prenotazione.
+                'title' => $this->documentTitle(),
                 'quotePdfUrl' => route('api.bookings.quote-pdf', ['booking' => $this->code, 'token' => $this->access_token]),
-                'proformaUrl' => $this->isAgencyBooking() && $this->proforma_sent_at && ! $status->isFinal()
+                // Prefattura con i dati del bonifico (agenzie e privati, dopo la conferma).
+                'proformaUrl' => $this->canDownloadProforma()
                     ? URL::signedRoute('api.bookings.proforma', ['booking' => $this->code])
+                    : null,
+                // Voucher per l'hotel (solo pratica saldata).
+                'voucherUrl' => $this->canDownloadVoucher()
+                    ? route('api.bookings.voucher', ['booking' => $this->code, 'token' => $this->access_token])
                     : null,
             ],
             'createdAt' => $this->created_at->toIso8601String(),

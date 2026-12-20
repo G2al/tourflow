@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api;
 
 use App\Enums\BookingAction;
+use App\Support\CartItems;
 use Illuminate\Validation\Rule;
 
 /**
@@ -15,8 +16,8 @@ class StoreBookingRequest extends CartRequest
     {
         return [
             ...parent::rules(),
-            'passengers.*.birth_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'passengers.*.age' => ['prohibited'],
+            // Pacchetti con volo: data di nascita di tutti. Solo Land: basta l'età dei bambini.
+            'passengers.*.birth_date' => [Rule::requiredIf(fn () => CartItems::hasFlightPackage((array) $this->input('items', []))), 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'action' => ['required', Rule::enum(BookingAction::class)],
             'contact' => ['required', 'array'],
             'contact.first_name' => ['required', 'string', 'max:100'],
@@ -32,7 +33,7 @@ class StoreBookingRequest extends CartRequest
     public function messages(): array
     {
         return [
-            'passengers.*.age.prohibited' => 'Per prenotare serve la data di nascita: l\'età basta solo per il preventivo del carrello.',
+            'passengers.*.birth_date.required' => 'Per i pacchetti con volo serve la data di nascita di ogni passeggero.',
         ];
     }
 

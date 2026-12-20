@@ -15,13 +15,14 @@ class UpdateProfileRequest extends FormRequest
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'phone' => ['sometimes', 'required', 'string', 'max:30'],
             'current_password' => ['required_with:password', 'current_password:sanctum'],
             'password' => ['sometimes', 'confirmed', Password::min(8)],
 
             'agency' => ['sometimes', 'array'],
             'agency.company_name' => ['sometimes', 'required', 'string', 'max:255'],
-            'agency.vat_number' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('agencies', 'vat_number')->ignore($user->agency?->id)],
+            // P.IVA oppure codice fiscale: non si possono svuotare entrambi.
+            'agency.vat_number' => ['sometimes', 'nullable', 'string', 'max:20', Rule::unique('agencies', 'vat_number')->ignore($user->agency?->id)],
             'agency.tax_code' => ['sometimes', 'nullable', 'string', 'max:20'],
             'agency.address' => ['sometimes', 'required', 'string', 'max:255'],
             'agency.city' => ['sometimes', 'required', 'string', 'max:255'],

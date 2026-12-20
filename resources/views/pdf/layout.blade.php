@@ -30,6 +30,7 @@
 <table class="header">
     <tr>
         <td>
+            @if (! empty($logo))<img src="{{ $logo }}" alt="{{ $company['company_name'] }}" style="height: 42px; margin-bottom: 4px;"><br>@endif
             <h1>{{ $company['company_name'] }}</h1>
             <div class="muted">
                 {{ $company['address'] }}<br>
@@ -59,7 +60,7 @@
             @if ($booking->agency)
                 <div class="box">
                     <strong>Agenzia</strong><br>
-                    {{ $booking->agency->company_name }} · P.IVA {{ $booking->agency->vat_number }}<br>
+                    {{ $booking->agency->company_name }} · {{ $booking->agency->fiscalId() }}<br>
                     {{ $booking->agency->fullAddress() }}
                     @if ($booking->agency_reference)<br>Rif. pratica: {{ $booking->agency_reference }}@endif
                 </div>
@@ -119,12 +120,12 @@
 
 <h2>Passeggeri</h2>
 <table class="lines">
-    <tr><th>#</th><th>Nome</th><th>Data di nascita</th><th>Categoria</th><th>Documento</th></tr>
+    <tr><th>#</th><th>Nome</th><th>Nascita / età</th><th>Categoria</th><th>Documento</th></tr>
     @foreach ($booking->passengers as $passenger)
         <tr>
             <td>{{ $passenger->position + 1 }}</td>
-            <td>{{ $passenger->fullName() }}@if ($passenger->is_lead) <span class="muted">(capogruppo)</span>@endif</td>
-            <td>{{ $passenger->birth_date->format('d/m/Y') }}</td>
+            <td>{{ $passenger->fullName() }}@if ($passenger->is_lead) <span class="muted">(1° adulto)</span>@endif</td>
+            <td>{{ $passenger->ageLabel() ?? 'adulto' }}</td>
             <td>{{ $passenger->age_category->getLabel() }}</td>
             <td>{{ $passenger->document_number ? ($passenger->document_type?->getLabel().' '.$passenger->document_number) : '-' }}</td>
         </tr>
@@ -143,5 +144,7 @@
 </table>
 
 @yield('footer')
+
+@yield('conditions')
 </body>
 </html>

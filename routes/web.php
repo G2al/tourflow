@@ -13,5 +13,9 @@ Route::redirect('/', '/admin');
 Route::get('backoffice/bookings/{booking}/{document}', function (Request $request, Booking $booking, string $document, BookingDocuments $documents) {
     abort_unless($request->user()?->isAdmin(), 403);
 
-    return $document === 'proforma' ? $documents->proforma($booking) : $documents->quote($booking);
-})->middleware('auth')->whereIn('document', ['quote', 'proforma'])->name('admin.bookings.document');
+    return match ($document) {
+        'proforma' => $documents->proforma($booking),
+        'voucher' => $documents->voucher($booking),
+        default => $documents->quote($booking),
+    };
+})->middleware('auth')->whereIn('document', ['quote', 'proforma', 'voucher'])->name('admin.bookings.document');

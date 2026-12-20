@@ -17,12 +17,18 @@ class BookingPassenger extends Model
         'first_name',
         'last_name',
         'birth_date',
+        'age',
+        'birth_place',
+        'birth_place_code',
         'gender',
         'tax_code',
         'nationality',
         'document_type',
         'document_number',
         'document_expiry',
+        'residence_address',
+        'residence_city',
+        'residence_zip',
         'age_category',
     ];
 
@@ -31,6 +37,7 @@ class BookingPassenger extends Model
         return [
             'is_lead' => 'boolean',
             'birth_date' => 'date',
+            'age' => 'integer',
             'document_expiry' => 'date',
             'gender' => Gender::class,
             'document_type' => DocumentType::class,
@@ -41,6 +48,12 @@ class BookingPassenger extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    /** Età al primo servizio: dalla data di nascita o, nel Solo Land, quella indicata. */
+    public function ageLabel(): ?string
+    {
+        return $this->birth_date?->format('d/m/Y') ?? ($this->age !== null ? "{$this->age} anni" : null);
     }
 
     public function fullName(): string

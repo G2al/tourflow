@@ -98,16 +98,27 @@ class BookingController extends Controller
     }
 
     /**
-     * Proforma per l'agenzia (link firmato). La prima apertura rende la
-     * prenotazione definitiva.
+     * Prefattura (link firmato). Per l'agenzia la prima apertura rende la
+     * prenotazione definitiva; per il privato è disponibile dopo la conferma.
      */
     public function proforma(Booking $booking, BookingDocuments $documents): Response
     {
-        abort_unless($booking->isAgencyBooking() && $booking->proforma_sent_at && ! $booking->status->isFinal(), 404);
+        abort_unless($booking->canDownloadProforma(), 404);
 
-        $this->bookings->markProformaViewed($booking);
+        if ($booking->isAgencyBooking()) {
+            $this->bookings->markProformaViewed($booking);
+        }
 
         return $documents->proforma($booking->refresh());
+    }
+
+    /** Voucher per l'hotel: solo a pratica saldata. */
+    public function voucher(Request $request, Booking $booking, BookingDocuments $documents): Response
+    {
+        $this->authorizeAccess($request, $booking);
+        abort_unless($booking->canDownloadVoucher(), 404);
+
+        return $documents->voucher($booking);
     }
 
     private function authorizeAccess(Request $request, Booking $booking): void

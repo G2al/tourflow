@@ -64,7 +64,7 @@ class BookingInfolist
                             ->visible(fn (Booking $record) => $record->agency !== null)
                             ->schema([
                                 TextEntry::make('agency.company_name')->label('Ragione sociale'),
-                                TextEntry::make('agency.vat_number')->label('P.IVA')->copyable(),
+                                TextEntry::make('agency.vat_number')->label('P.IVA / C.F.')->state(fn ($record) => $record->agency?->vat_number ?: $record->agency?->tax_code)->copyable(),
                                 TextEntry::make('agency_contacts')
                                     ->label('Contatti')
                                     ->state(fn (Booking $record) => trim($record->agency?->email.' · '.$record->agency?->phone, ' ·')),
@@ -133,8 +133,8 @@ class BookingInfolist
                         TextEntry::make('full_name')
                             ->label('Nome')
                             ->state(fn ($record) => ($record->position + 1).'. '.$record->fullName())
-                            ->helperText(fn ($record) => $record->is_lead ? 'Capogruppo' : null),
-                        TextEntry::make('birth_date')->label('Data di nascita')->date('d/m/Y'),
+                            ->helperText(fn ($record) => $record->is_lead ? '1° adulto' : null),
+                        TextEntry::make('birth_date')->label('Nascita / età')->state(fn ($record) => $record->ageLabel())->placeholder('adulto'),
                         TextEntry::make('age_category')->label('Categoria')->badge(),
                         TextEntry::make('gender')->label('Sesso')->placeholder('-'),
                         TextEntry::make('tax_code')->label('Codice fiscale')->placeholder('-')->copyable(),
@@ -145,6 +145,12 @@ class BookingInfolist
                                 ? trim(($record->document_type?->getLabel() ?? '').' '.$record->document_number.($record->document_expiry ? ' (scad. '.$record->document_expiry->format('d/m/Y').')' : ''))
                                 : null)
                             ->placeholder('-')
+                            ->columnSpan(2),
+                        TextEntry::make('birth_place')->label('Luogo di nascita')->placeholder('-')->visible(fn ($record) => filled($record->birth_place)),
+                        TextEntry::make('residence')
+                            ->label('Residenza')
+                            ->state(fn ($record) => $record->residence_address ? "{$record->residence_address}, {$record->residence_zip} {$record->residence_city}" : null)
+                            ->visible(fn ($record) => filled($record->residence_address))
                             ->columnSpan(2),
                     ]),
             ]);

@@ -10,6 +10,7 @@ class AuthApiTest extends ApiTestCase
     {
         return array_replace_recursive([
             'name' => 'Giulia Neri',
+            'phone' => '+39 333 1234567',
             'email' => 'giulia@neriviaggi.test',
             'password' => 'password123',
             'password_confirmation' => 'password123',
@@ -51,6 +52,25 @@ class AuthApiTest extends ApiTestCase
         $this->assertArrayHasKey('agency.phone', $errors);
         $this->assertArrayHasKey('agency.province', $errors);
         $this->assertSame('Il campo email agenzia è obbligatorio.', $errors['agency.email'][0]);
+    }
+
+    public function test_registration_needs_the_person_phone_and_vat_or_tax_code(): void
+    {
+        $payload = $this->registrationPayload();
+        unset($payload['phone'], $payload['agency']['vat_number']);
+
+        $errors = $this->postJson('/api/v1/auth/register', $payload)->assertUnprocessable()->json('errors');
+        $this->assertArrayHasKey('phone', $errors);
+        $this->assertArrayHasKey('agency.vat_number', $errors);
+        $this->assertArrayHasKey('agency.tax_code', $errors);
+
+        // Il solo codice fiscale basta.
+        $payload['phone'] = '+39 333 1234567';
+        $payload['agency']['tax_code'] = 'NREGLI80A41L219X';
+        $this->postJson('/api/v1/auth/register', $payload)
+            ->assertCreated()
+            ->assertJsonPath('user.agency.vat_number', null)
+            ->assertJsonPath('user.agency.tax_code', 'NREGLI80A41L219X');
     }
 
     public function test_registration_validates_vat_number_uniqueness(): void

@@ -28,6 +28,12 @@ class AgencyResource extends JsonResource
             'contact_person' => $this->contact_person,
             'license_number' => $this->license_number,
             'fee_percent' => $this->feePercent(),
+            'deposit_percent' => $this->depositPercent(),
+            'max_daily_bookings' => $this->max_daily_bookings,
+            'coins' => [
+                'balance' => $this->coinsBalance(),
+                'image_url' => asset('images/queen-coin.png'),
+            ],
         ];
     }
 }

@@ -83,7 +83,11 @@ class AuthController extends Controller
             $user->update(Arr::only($data, ['name', 'email', 'phone', 'password']));
 
             if (isset($data['agency']) && $user->agency) {
-                $user->agency->update($data['agency']);
+                $agency = $user->agency->fill($data['agency']);
+                if (blank($agency->vat_number) && blank($agency->tax_code)) {
+                    throw ValidationException::withMessages(['agency.vat_number' => 'Indica la partita IVA oppure il codice fiscale.']);
+                }
+                $agency->save();
             }
         });
 
