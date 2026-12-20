@@ -26,7 +26,12 @@
     html, body { touch-action: manipulation; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
     /* Sotto i 16px iOS ingrandisce la pagina al focus dei campi. */
     @media (max-width: 1024px) { input, select, textarea { font-size: 16px !important; } }
-    @media (display-mode: standalone) {
-        body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
-    }
+    /* App installata: la barra di stato è trasparente, quindi barra in alto e menu
+       lasciano lo spazio di orario, Dynamic Island e notch (fuori dall'app vale 0). */
+    .fi-topbar { padding-top: env(safe-area-inset-top); min-height: calc(var(--topbar-height, 4rem) + env(safe-area-inset-top)); }
+    .fi-sidebar-header { padding-top: env(safe-area-inset-top); height: auto; min-height: calc(var(--topbar-height, 4rem) + env(safe-area-inset-top)); }
+    .fi-sidebar-nav { padding-bottom: calc(env(safe-area-inset-bottom) + 1rem); }
+    .fi-simple-layout, .fi-main-ctn { padding-bottom: env(safe-area-inset-bottom); }
+    .fi-topbar { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
+    .fi-sidebar { padding-left: env(safe-area-inset-left); }
 </style>
