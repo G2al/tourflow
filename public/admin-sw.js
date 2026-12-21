@@ -4,7 +4,7 @@
  * File statici (css, js, font, icone): dalla cache, aggiornati in background.
  * Le richieste non GET (Livewire, salvataggi) non passano mai dalla cache.
  */
-const VERSION = 'qt-admin-v3';
+const VERSION = 'qt-admin-v4';
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = '/pwa/offline.html';
 const PRECACHE = [OFFLINE_URL, '/pwa/icon-192.png', '/images/logo-queen-travel-white.png'];
