@@ -4,10 +4,10 @@
  * File statici (css, js, font, icone): dalla cache, aggiornati in background.
  * Le richieste non GET (Livewire, salvataggi) non passano mai dalla cache.
  */
-const VERSION = 'qt-admin-v2';
+const VERSION = 'qt-admin-v3';
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = '/pwa/offline.html';
-const PRECACHE = [OFFLINE_URL, '/pwa/icon-192.png', '/images/logo-queen-travel.png'];
+const PRECACHE = [OFFLINE_URL, '/pwa/icon-192.png', '/images/logo-queen-travel-white.png'];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
